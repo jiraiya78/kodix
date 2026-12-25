@@ -26,6 +26,9 @@ abstract class ShareAccess {
   Future<int> connect(String path, String? user, String? password);
   Future<bool> save(String path, String user, String password);
   Future<Map<String, String>> users();
+
+  /// The shared folders of [server].
+  Future<List<String>> shareNames(String server, String? user, String? password);
   Future<void> forget(String server);
 }
 

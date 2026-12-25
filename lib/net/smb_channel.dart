@@ -67,6 +67,10 @@ class SmbChannel implements ShareAccess {
       _ask<bool>('save', {'path': path, 'user': user, 'password': password});
 
   @override
+  Future<List<String>> shareNames(String server, String? user, String? password) async =>
+      (await _ask<List<Object?>>('shares', {'server': server, 'user': user, 'password': password})).cast<String>();
+
+  @override
   Future<Map<String, String>> users() async =>
       (await _ask<Map<Object?, Object?>>('users', {})).cast<String, String>();
 

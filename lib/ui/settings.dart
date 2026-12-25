@@ -13,6 +13,7 @@ import '../data/source_path.dart';
 import '../net/files.dart';
 import '../net/smb_login.dart';
 import 'catalogue_panel.dart';
+import 'find_folders.dart';
 import 'theme.dart';
 import 'update_panel.dart';
 import 'widgets.dart';
@@ -49,6 +50,15 @@ class _SettingsPageState extends State<SettingsPage> {
   Future<void> _browse() async {
     final dir = await getDirectoryPath(confirmButtonText: 'Use this folder');
     if (dir != null) setState(() => _path.text = dir);
+  }
+
+  Future<void> _find() async {
+    final found = await Navigator.push(context, fadeRoute<Found>(const FindFolders()));
+    if (found == null || !mounted) return;
+    _path.text = found.path;
+    _user.text = found.user;
+    _password.text = found.password;
+    await _add();
   }
 
   Future<void> _add() async {
@@ -274,6 +284,10 @@ class _SettingsPageState extends State<SettingsPage> {
       ],
     ),
     const SizedBox(height: 12),
+    Align(alignment: Alignment.centerLeft, child: PillButton(label: 'Find on the network', icon: Icons.search, primary: true, onPressed: _find)),
+    const SizedBox(height: 10),
+    const Text('Or type the address:', style: Type.small),
+    const SizedBox(height: 10),
     _line([
       FieldKeys(
         child: TextField(

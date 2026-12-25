@@ -62,14 +62,20 @@ internal class FastSecurity : SecurityProvider {
     override fun getDerivationFunction(name: String): DerivationFunction = full.getDerivationFunction(name)
 }
 
+/** The server let the name in as a guest, which means it did not accept it. */
+class Refused : Exception("The server does not know this user")
+
+/** Errors that mean the sign-in itself is gone, though the server still answers. */
+private val staleSession = setOf(0xC00000C9L, 0xC0000203L, 0xC000035CL)
+
 /**
  * Access to SMB shares. Writing is limited to the .kodix folder.
  *
- * One connection per server is shared by every read; SMB carries many requests
- * on it at once. When it breaks, the next request opens a new one.
+ * One connection per server and user is shared by every read; SMB carries many
+ * requests on it at once. When it breaks, the next request opens a new one.
  */
-class SmbShares(private val savedLogin: (server: String) -> Login?) {
-    private class Link(val connection: Connection, val session: Session) {
+class SmbShares(private val savedLogin: (server: String, share: String) -> Login?) {
+    private class Link(val client: SMBClient, val connection: Connection, val session: Session, val password: String?) {
         val shares = HashMap<String, DiskShare>()
 
         fun share(name: String): DiskShare = synchronized(shares) {
@@ -81,15 +87,18 @@ class SmbShares(private val savedLogin: (server: String) -> Login?) {
         fun drop() {
             try {
                 connection.close(true)
+                client.close()
             } catch (_: Exception) {
                 // Already gone.
             }
         }
     }
 
-    private class Handle(val file: File, val link: Link, val server: String)
+    private class Handle(val file: File, val link: Link)
 
-    private val client = SMBClient(
+    // A client of its own for every link: one client hands out the same
+    // connection again, and closing an old link would then close the new one.
+    private fun newClient() = SMBClient(
         SmbConfig.builder()
             .withSecurityProvider(FastSecurity())
             .withReadBufferSize(1 shl 20)
@@ -103,18 +112,36 @@ class SmbShares(private val savedLogin: (server: String) -> Login?) {
     private val locks = ConcurrentHashMap<String, Any>()
     private val handles = ConcurrentHashMap<Int, Handle>()
     private val ids = AtomicInteger()
+    private val logins = ConcurrentHashMap<String, java.util.Optional<Login>>()
 
-    private fun link(p: SmbPath, login: Login? = null): Link = synchronized(locks.getOrPut(p.server) { Any() }) {
-        if (login == null) links[p.server]?.takeIf { it.connection.isConnected }?.let { return it }
-        val use = login ?: savedLogin(p.server)
-        val connection = try {
-            client.connect(NameResolver.resolve(p.server).hostAddress, p.port)
-        } catch (e: Exception) {
-            // The router may have given the server another address.
-            NameResolver.forget(p.server)
-            throw e
+    /** Called when a password was saved or forgotten. */
+    fun loginsChanged() = logins.clear()
+
+    private fun loginFor(p: SmbPath): Login? = logins.getOrPut("${p.server}/${p.share.lowercase()}") {
+        java.util.Optional.ofNullable(savedLogin(p.server, p.share))
+    }.orElse(null)
+
+    private fun link(p: SmbPath, login: Login? = null): Link {
+        val use = login ?: loginFor(p)
+        val key = "${p.server}:${p.port}|${use?.user?.lowercase() ?: ""}"
+        synchronized(locks.getOrPut(key) { Any() }) {
+            links[key]?.takeIf { it.connection.isConnected && (login == null || it.password == login.password) }?.let { return it }
+            val fresh = open(p, use)
+            links.put(key, fresh)?.drop()
+            return fresh
         }
+    }
+
+    private fun open(p: SmbPath, use: Login?): Link {
+        val client = newClient()
         try {
+            val connection = try {
+                client.connect(NameResolver.resolve(p.server).hostAddress, p.port)
+            } catch (e: Exception) {
+                // The router may have given the server another address.
+                NameResolver.forget(p.server)
+                throw e
+            }
             val auth = when (use) {
                 null -> AuthenticationContext.guest()
                 else -> {
@@ -122,48 +149,63 @@ class SmbShares(private val savedLogin: (server: String) -> Login?) {
                     AuthenticationContext(use.user.substringAfter('\\'), use.password.toCharArray(), domain)
                 }
             }
-            val fresh = Link(connection, connection.authenticate(auth))
-            links.put(p.server, fresh)?.drop()
-            return fresh
+            val session = connection.authenticate(auth)
+            if (use != null && !use.user.equals("guest", ignoreCase = true) && session.isGuest) throw Refused()
+            return Link(client, connection, session, use?.password)
         } catch (e: Exception) {
+            client.close()
+            throw e
+        }
+    }
+
+    /**
+     * Runs [work] on a link to [p]. A link that turns out to be dead is replaced
+     * and the work tried once more, so one lost request does not fail a folder.
+     */
+    private fun <T> on(p: SmbPath, work: (Link) -> T): T {
+        for (again in listOf(true, false)) {
+            val l = link(p)
             try {
-                connection.close(true)
-            } catch (_: Exception) {
-                // The first error is the useful one.
+                return work(l)
+            } catch (e: SMBApiException) {
+                if (e.statusCode !in staleSession) throw e
+                retire(l)
+                if (!again) throw e
+            } catch (e: Exception) {
+                retire(l)
+                if (!again) throw e
             }
-            throw e
         }
+        throw IllegalStateException()
     }
 
-    /** Runs [work]; an error that is not the server's own answer means the link is dead. */
-    private fun <T> on(p: SmbPath, work: (DiskShare) -> T): T {
-        val l = link(p)
-        try {
-            return work(l.share(p.share))
-        } catch (e: SMBApiException) {
-            throw e
-        } catch (e: Exception) {
-            retire(p.server, l)
-            throw e
-        }
-    }
-
-    private fun retire(server: String, l: Link) {
+    private fun retire(l: Link) {
         // Six reads fail together; only the first may close, and never a newer link.
-        if (links.remove(server, l)) l.drop()
+        for (entry in links.entries) {
+            if (entry.value === l && links.remove(entry.key, l)) l.drop()
+        }
+    }
+
+    /** The shared folders of [server], signed in with [login]. */
+    fun shareNames(server: String, login: Login?): List<String> {
+        val l = open(SmbPath(server.lowercase(), 445, "IPC\$", ""), login)
+        return try {
+            ShareNames.of(l.session, server)
+        } finally {
+            l.drop()
+        }
     }
 
     /** Signs in and opens the share. */
     fun connect(path: String, login: Login?) {
         val p = SmbPath.parse(path)
-        val l = link(p, login)
-        l.share(p.share)
+        link(p, login).share(p.share)
     }
 
     fun list(path: String): List<Entry> {
         val p = SmbPath.parse(path)
-        return on(p) { share ->
-            share.list(p.inner).filter { it.fileName != "." && it.fileName != ".." }.map {
+        return on(p) { l ->
+            l.share(p.share).list(p.inner).filter { it.fileName != "." && it.fileName != ".." }.map {
                 Entry(it.fileName, it.fileAttributes and FileAttributes.FILE_ATTRIBUTE_DIRECTORY.value != 0L)
             }
         }
@@ -173,7 +215,7 @@ class SmbShares(private val savedLogin: (server: String) -> Login?) {
     fun facts(path: String): Pair<Long, Long> {
         val p = SmbPath.parse(path)
         return on(p) {
-            val f = it.getFileInformation(p.inner)
+            val f = it.share(p.share).getFileInformation(p.inner)
             f.basicInformation.lastWriteTime.toEpochMillis() to f.standardInformation.endOfFile
         }
     }
@@ -184,7 +226,7 @@ class SmbShares(private val savedLogin: (server: String) -> Login?) {
     fun makeFolder(path: String) {
         val p = SmbPath.parse(path)
         onlyInStore(p)
-        on(p) { if (!it.folderExists(p.inner)) it.mkdir(p.inner) }
+        on(p) { l -> l.share(p.share).let { if (!it.folderExists(p.inner)) it.mkdir(p.inner) } }
     }
 
     /** Written beside the target first and then renamed over it, so no reader sees half a file. */
@@ -192,7 +234,8 @@ class SmbShares(private val savedLogin: (server: String) -> Login?) {
         val p = SmbPath.parse(path)
         onlyInStore(p)
         val part = "${p.inner}.${java.util.UUID.randomUUID().toString().take(8)}.tmp"
-        on(p) { share ->
+        on(p) { l ->
+            val share = l.share(p.share)
             try {
                 share.openFile(
                     part,
@@ -218,8 +261,7 @@ class SmbShares(private val savedLogin: (server: String) -> Login?) {
 
     fun open(path: String): Pair<Int, Long> {
         val p = SmbPath.parse(path)
-        val l = link(p)
-        try {
+        return on(p) { l ->
             val file = l.share(p.share).openFile(
                 p.inner,
                 EnumSet.of(AccessMask.GENERIC_READ),
@@ -230,13 +272,8 @@ class SmbShares(private val savedLogin: (server: String) -> Login?) {
             )
             val size = file.length
             val id = ids.incrementAndGet()
-            handles[id] = Handle(file, l, p.server)
-            return id to size
-        } catch (e: SMBApiException) {
-            throw e
-        } catch (e: Exception) {
-            retire(p.server, l)
-            throw e
+            handles[id] = Handle(file, l)
+            id to size
         }
     }
 
@@ -251,9 +288,10 @@ class SmbShares(private val savedLogin: (server: String) -> Login?) {
                 at += n
             }
         } catch (e: SMBApiException) {
+            if (e.statusCode in staleSession) retire(h.link)
             throw e
         } catch (e: Exception) {
-            retire(h.server, h.link)
+            retire(h.link)
             throw e
         }
     }
@@ -269,7 +307,8 @@ class SmbShares(private val savedLogin: (server: String) -> Login?) {
     }
 
     fun forget(server: String) {
-        for (l in listOfNotNull(links.remove(server.lowercase()))) l.drop()
+        loginsChanged()
+        for (key in links.keys.filter { it.substringBefore(':') == server.lowercase() }) links.remove(key)?.drop()
     }
 }
 

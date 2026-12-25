@@ -24,7 +24,7 @@ class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         val logins = LoginStore(applicationContext)
-        val shares = SmbShares(logins::read)
+        val shares = SmbShares(logins::loginFor)
         val messenger = flutterEngine.dartExecutor.binaryMessenger
         val queue = messenger.makeBackgroundTaskQueue()
 
@@ -110,7 +110,8 @@ class MainActivity : FlutterActivity() {
             "write" -> shares.write(path, call.argument<ByteArray>("bytes")!!).let { null }
             "open" -> shares.open(path).let { listOf(it.first, it.second) }
             "close" -> shares.close(call.argument<Int>("id")!!).let { null }
-            "save" -> logins.save(SmbPath.parse(path).server, login!!)
+            "save" -> SmbPath.parse(path).let { logins.save(it.server, it.share, login!!) }.also { shares.loginsChanged() }
+            "shares" -> shares.shareNames(call.argument<String>("server")!!, login)
             "users" -> logins.users()
             "forget" -> call.argument<String>("server")!!.let {
                 logins.forget(it)
@@ -124,6 +125,7 @@ class MainActivity : FlutterActivity() {
 
 /** The matching Windows error number, so both platforms share one set of messages. */
 internal fun errorCode(e: Throwable): Int {
+    if (e is Refused) return 1326
     val api = generateSequence(e) { it.cause }.filterIsInstance<SMBApiException>().firstOrNull() ?: return 53
     return when (api.status) {
         NtStatus.STATUS_LOGON_FAILURE -> 1326

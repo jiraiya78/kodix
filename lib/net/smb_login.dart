@@ -51,6 +51,23 @@ class SmbLogin {
     return Isolate.run(() => _connect(share, user, password)).timeout(const Duration(seconds: 60), onTimeout: () => 121);
   }
 
+  /// The shared folders of a server, and a Windows error code when they could not be had.
+  static Future<(List<String>, int)> shareNames(String server, [String? user, String? password]) async {
+    if (!Platform.isWindows) {
+      try {
+        return (await shares!.shareNames(server, user, password), 0);
+      } on FileSystemException catch (e) {
+        return (<String>[], e.osError?.errorCode ?? 59);
+      }
+    }
+    final saved = user == null ? _read(server.toLowerCase()) : null;
+    return Isolate.run(() {
+      // Signs in first; the list of folders is asked over that sign-in.
+      final code = _connect('\\\\$server\\IPC\$', user ?? saved?.$1, password ?? saved?.$2);
+      return code == 0 || code == 1219 ? _shareNames(server) : (<String>[], code);
+    }).timeout(const Duration(seconds: 60), onTimeout: () => (<String>[], 121));
+  }
+
   static Future<bool> save(String path, String user, String password) async {
     if (Platform.isWindows) return _write(serverOf(path)!, user, password);
     final ok = await shares!.save(path, user, password);
@@ -164,6 +181,34 @@ int _connect(String share, String? user, String? password) => using((a) {
     ..ref.provider = 'Microsoft Windows Network'.toNativeUtf16(allocator: a);
   // Temporary: Windows does not restore it at logon, Kodix signs in itself.
   return _addConnection(r, text(password), text(user), 4);
+}, calloc);
+
+final class _ShareInfo extends Struct {
+  external Pointer<Utf16> name;
+  @Uint32()
+  external int type;
+  external Pointer<Utf16> remark;
+}
+
+(List<String>, int) _shareNames(String server) => using((a) {
+  final netapi = DynamicLibrary.open('netapi32.dll');
+  final ask = netapi.lookupFunction<
+    Uint32 Function(Pointer<Utf16>, Uint32, Pointer<Pointer<_ShareInfo>>, Uint32, Pointer<Uint32>, Pointer<Uint32>, Pointer<Uint32>),
+    int Function(Pointer<Utf16>, int, Pointer<Pointer<_ShareInfo>>, int, Pointer<Uint32>, Pointer<Uint32>, Pointer<Uint32>)
+  >('NetShareEnum');
+  final free = netapi.lookupFunction<Uint32 Function(Pointer<Void>), int Function(Pointer<Void>)>('NetApiBufferFree');
+  final buffer = a<Pointer<_ShareInfo>>(), read = a<Uint32>(), total = a<Uint32>();
+  // Level 1: name and kind. No limit on the size of the answer.
+  final code = ask('\\\\$server'.toNativeUtf16(allocator: a), 1, buffer, 0xFFFFFFFF, read, total, nullptr);
+  if (code != 0) return (<String>[], code);
+  final names = <String>[
+    for (var i = 0; i < read.value; i++)
+      // Folders only, without the hidden administration shares.
+      if ((buffer.value + i).ref.type == 0 && !(buffer.value + i).ref.name.toDartString().endsWith(r'$'))
+        (buffer.value + i).ref.name.toDartString(),
+  ]..sort((x, y) => x.toLowerCase().compareTo(y.toLowerCase()));
+  free(buffer.value.cast());
+  return (names, 0);
 }, calloc);
 
 bool _write(String server, String user, String password) => using((a) {

@@ -60,7 +60,7 @@ class SmbSharesTest {
     @Test
     fun writesOnlyToItsOwnFolder() {
         assumeTrue(root != null)
-        val s = SmbShares { Login("tester", "test-only") }
+        val s = SmbShares { _, _ -> Login("tester", "test-only") }
         try {
             s.write("$root/Film (2020)/x.txt", ByteArray(3))
             fail("Wrote beside the films")
@@ -76,11 +76,41 @@ class SmbSharesTest {
         assertEquals(listOf("a.art"), File(local!!, ".kodix").list()!!.toList())
     }
 
+    /** The server has two shared folders; adding the second must not disturb the first. */
+    @Test
+    fun secondFolderOnOneServerLeavesTheFirstAlone() {
+        assumeTrue(root != null)
+        val other = root!!.substringBeforeLast('/') + "/other"
+        val s = SmbShares { _, _ -> Login("tester", "test-only") }
+        val (id, size) = s.open("$root/Film (2020)/Film.mkv")
+        // What adding a folder with a user name and password does.
+        s.connect(other, Login("tester", "test-only"))
+        val first = ByteBuffer.allocate(1000)
+        s.read(id, 0, first)
+        assertEquals(1000, first.position())
+        assertTrue(s.list(root).isNotEmpty())
+        assertTrue(s.list(other).isNotEmpty())
+        assertTrue(size > 0)
+        s.close(id)
+    }
+
+    @Test
+    fun listsTheSharedFolders() {
+        assumeTrue(root != null)
+        val port = SmbPath.parse(root!!).port
+        // The test server answers on its own port, so the usual call is made by hand.
+        val client = com.hierynomus.smbj.SMBClient()
+        client.connect("127.0.0.1", port).use {
+            val session = it.authenticate(com.hierynomus.smbj.auth.AuthenticationContext("tester", "test-only".toCharArray(), ""))
+            assertEquals(listOf("media", "other"), ShareNames.of(session, "127.0.0.1"))
+        }
+    }
+
     @Test
     fun wrongPassword() {
         assumeTrue(root != null)
         try {
-            SmbShares { Login("tester", "wrong") }.list(root!!)
+            SmbShares { _, _ -> Login("tester", "wrong") }.list(root!!)
             fail("Signed in with a wrong password")
         } catch (e: SMBApiException) {
             assertEquals(1326, errorCode(e))
@@ -90,7 +120,7 @@ class SmbSharesTest {
     @Test
     fun listsAndReads() {
         assumeTrue(root != null)
-        val s = SmbShares { Login("tester", "test-only") }
+        val s = SmbShares { _, _ -> Login("tester", "test-only") }
         assertEquals(File(local!!).list()!!.sorted(), s.list(root!!).map { it.name }.sorted())
         assertTrue(s.list(root).single { it.name == "Film (2020)" }.isFolder)
 

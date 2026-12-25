@@ -145,7 +145,11 @@ class Library extends ChangeNotifier {
   // ---- Settings ----
 
   Future<void> addSource(MediaSource s) async {
-    sources = [...sources.where((x) => !p.equals(x.path, s.path)), s];
+    // Servers don't care about capital letters. A folder that is there already
+    // keeps its spelling, as watch progress is remembered by the path.
+    final same = sources.where((x) => p.equals(x.path.toLowerCase(), s.path.toLowerCase())).firstOrNull;
+    if (same != null) s = MediaSource(same.path, s.kind);
+    sources = [...sources.where((x) => x != same), s];
     notifyListeners();
     await _saveState();
     await refresh();

@@ -40,7 +40,12 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
   late final Player _player = Player(
     configuration: PlayerConfiguration(title: 'Kodix', libass: true, bufferSize: (Platform.isAndroid ? 24 : 64) << 20),
   );
-  late final VideoController _video = VideoController(_player);
+  // On Android the chip's pictures go straight to the screen; copying each one back first,
+  // the usual choice, is too slow for large films on a TV box.
+  late final VideoController _video = VideoController(
+    _player,
+    configuration: VideoControllerConfiguration(hwdec: Platform.isAndroid ? 'mediacodec,mediacodec-copy' : null),
+  );
   final _subs = <StreamSubscription<void>>[];
 
   /// The film itself. While it has focus, arrow keys seek; once a button has it, they move between buttons.
@@ -292,14 +297,26 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
   /// the sound plays and the screen stays black. Then the processor takes over.
   Future<void> _firstPicture() async {
     var there = false;
+    var copied = false;
     final picture = _video.waitUntilFirstFrameRendered.then((_) => there = true);
-    final session = _session, from = _player.state.position;
+    final session = _session;
+    var from = _player.state.position;
     for (var i = 0; i < 40 && !there && _error == null && session == _session; i++) {
       await Future.any([picture, Future<void>.delayed(const Duration(milliseconds: 500))]);
       // Without sound progress it is the network that is slow, not the decoder.
       if (there || _player.state.position - from < const Duration(seconds: 4)) continue;
+      final native = _player.platform! as NativePlayer;
+      if (Platform.isAndroid && !copied && await native.getProperty('hwdec-current') == 'mediacodec') {
+        copied = true;
+        debugPrint('No picture after 4 seconds of sound; trying the copying decoder');
+        await native.setProperty('hwdec', 'mediacodec-copy');
+        // It gets the same four seconds of its own.
+        from = _player.state.position;
+        i = 0;
+        continue;
+      }
       debugPrint('No picture after 4 seconds of sound; the processor takes over');
-      await (_player.platform! as NativePlayer).setProperty('hwdec', 'no');
+      await native.setProperty('hwdec', 'no');
       await Future.any([picture, Future<void>.delayed(const Duration(seconds: 6))]);
       return;
     }
@@ -399,7 +416,12 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
     final n = _player.platform! as NativePlayer;
     final decoder = await n.getProperty('hwdec-current');
     final late = await n.getProperty('frame-drop-count');
-    return 'Decoder ${decoder.isEmpty || decoder == 'no' ? 'processor' : decoder}, $late frames dropped';
+    final slow = await n.getProperty('decoder-frame-drop-count');
+    final codec = await n.getProperty('video-format'), fps = double.tryParse(await n.getProperty('container-fps'));
+    final sound = await n.getProperty('audio-params/channel-count');
+    return 'Picture $codec${fps == null ? '' : ' at ${fps.toStringAsFixed(2)} per second'}, sound $sound channels\n'
+        'Decoder ${decoder.isEmpty || decoder == 'no' ? 'processor' : decoder}\n'
+        'Frames dropped: $late at the screen, $slow by the decoder';
   }
 
   void _toggleStats() {
@@ -807,6 +829,11 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
               const SizedBox(height: 8),
               _TrackRow('Automatic', !library.compatible.contains(widget.title.id), () => _setCompatible(false)),
               _TrackRow('Compatible, for a black or broken picture', library.compatible.contains(widget.title.id), () => _setCompatible(true)),
+              const SizedBox(height: 26),
+              const Text('Playback facts', style: Type.row),
+              const SizedBox(height: 8),
+              _TrackRow('Hidden', !_showStats, () => _showStats ? _toggleStats() : null),
+              _TrackRow('Shown over the film', _showStats, () => _showStats ? null : _toggleStats()),
               const SizedBox(height: 26),
               const Text('Subtitles', style: Type.row),
               const SizedBox(height: 8),

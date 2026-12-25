@@ -29,18 +29,30 @@ class LoginStore(context: Context) {
         }
     }
 
+    /**
+     * Kept for this folder, and as the server's usual sign-in unless another
+     * user already holds that place.
+     */
     @Synchronized
-    fun save(server: String, login: Login): Boolean = try {
+    fun save(server: String, share: String, login: Login): Boolean {
+        val usual = read(server)
+        val usualToo = usual == null || usual.user.equals(login.user, ignoreCase = true)
+        return store("$server/$share", login) && (!usualToo || store(server, login))
+    }
+
+    fun loginFor(server: String, share: String): Login? = read("$server/$share") ?: read(server)
+
+    private fun store(name: String, login: Login): Boolean = try {
         val cipher = Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.ENCRYPT_MODE, key()) }
         val text = JSONObject().put("user", login.user).put("password", login.password).toString()
         val sealed = cipher.iv + cipher.doFinal(text.toByteArray())
-        prefs.edit().putString(server.lowercase(), Base64.encodeToString(sealed, Base64.NO_WRAP)).commit()
+        prefs.edit().putString(name.lowercase(), Base64.encodeToString(sealed, Base64.NO_WRAP)).commit()
     } catch (_: Exception) {
         false
     }
 
     @Synchronized
-    fun read(server: String): Login? = try {
+    private fun read(server: String): Login? = try {
         prefs.getString(server.lowercase(), null)?.let {
             val sealed = Base64.decode(it, Base64.NO_WRAP)
             val cipher = Cipher.getInstance("AES/GCM/NoPadding")
@@ -52,10 +64,13 @@ class LoginStore(context: Context) {
         null
     }
 
-    fun users(): Map<String, String> = prefs.all.keys.mapNotNull { s -> read(s)?.let { s to it.user } }.toMap()
+    fun users(): Map<String, String> = prefs.all.keys.filter { '/' !in it }.mapNotNull { s -> read(s)?.let { s to it.user } }.toMap()
 
     fun forget(server: String) {
-        prefs.edit().remove(server.lowercase()).apply()
+        val name = server.lowercase()
+        val edit = prefs.edit().remove(name)
+        for (key in prefs.all.keys.filter { it.startsWith("$name/") }) edit.remove(key)
+        edit.apply()
     }
 
     private companion object {
