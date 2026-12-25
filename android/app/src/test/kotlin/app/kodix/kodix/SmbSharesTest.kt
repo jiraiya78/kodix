@@ -34,8 +34,8 @@ class SmbSharesTest {
     fun netbios() {
         val q = NameResolver.netbiosQuery("mediabox")
         assertEquals(50, q.size)
-        // A=0x41 becomes "EB", the file server suffix 0x20 becomes "CA".
-        assertEquals("EB", String(q, 13, 2))
+        // M=0x4D becomes "EN", the file server suffix 0x20 becomes "CA".
+        assertEquals("EN", String(q, 13, 2))
         assertEquals("CA", String(q, 43, 2))
         val a = ByteArray(62)
         q.copyInto(a, 0, 0, 2)
