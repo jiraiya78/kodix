@@ -1,0 +1,67 @@
+import 'dart:ffi';
+import 'dart:io';
+import 'dart:math';
+
+import 'package:ffi/ffi.dart';
+import 'package:flutter/services.dart';
+import 'package:path/path.dart' as p;
+
+const _device = MethodChannel('kodix/device');
+
+/// Where films are buffered, and how much of the free space that may take.
+Future<({String folder, int bytes})> filmBuffer() async {
+  final all = Directory(p.join(Directory.systemTemp.path, 'kodix-buffer'));
+  try {
+    // Left behind by a crash. Folders of another running Kodix are in use and stay.
+    if (await all.exists()) {
+      await for (final old in all.list()) {
+        await old.delete(recursive: true).catchError((_) => old);
+      }
+    }
+    await all.create(recursive: true);
+    final free = await _freeBytes(all.path);
+    return (folder: p.join(all.path, '$pid'), bytes: min(free ~/ 5, Platform.isAndroid ? 512 << 20 : 2 << 30));
+  } on Exception {
+    return (folder: all.path, bytes: 0);
+  }
+}
+
+Future<int> _freeBytes(String folder) async {
+  if (Platform.isAndroid) return await _device.invokeMethod<int>('freeBytes', folder) ?? 0;
+  if (!Platform.isWindows) return 0;
+  final ask = DynamicLibrary.open('kernel32.dll').lookupFunction<
+    Int32 Function(Pointer<Utf16>, Pointer<Uint64>, Pointer<Uint64>, Pointer<Uint64>),
+    int Function(Pointer<Utf16>, Pointer<Uint64>, Pointer<Uint64>, Pointer<Uint64>)
+  >('GetDiskFreeSpaceExW');
+  final name = folder.toNativeUtf16(), free = calloc<Uint64>();
+  try {
+    return ask(name, free, nullptr, nullptr) == 0 ? 0 : free.value;
+  } finally {
+    calloc.free(name);
+    calloc.free(free);
+  }
+}
+
+/// Android: switches the screen to a rate that suits [rate] frames per second.
+/// True when the viewer's TV is switching and shows nothing for a moment.
+Future<bool> matchScreen(double rate) async {
+  try {
+    return await _device.invokeMethod<bool>('matchScreen', rate) ?? false;
+  } on PlatformException {
+    return false;
+  }
+}
+
+Future<void> releaseScreen() async {
+  try {
+    await _device.invokeMethod<void>('releaseScreen');
+  } on PlatformException {
+    return;
+  }
+}
+
+/// Android: whether the smaller package for 64-bit devices fits.
+Future<bool> is64Bit() async => await _device.invokeMethod<bool>('is64Bit') ?? false;
+
+/// Android: shows the system's question whether to install the package.
+Future<void> installApk(String path) => _device.invokeMethod<void>('install', path);

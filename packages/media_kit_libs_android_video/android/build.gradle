@@ -1,0 +1,77 @@
+import java.io.File
+import java.nio.file.Files
+import java.security.MessageDigest
+
+group 'com.alexmercerind.media_kit_libs_android_video'
+version '1.0'
+
+buildscript {
+    repositories {
+        google()
+        mavenCentral()
+    }
+
+    dependencies {
+        classpath 'com.android.tools.build:gradle:8.13.0'
+    }
+}
+
+rootProject.allprojects {
+    repositories {
+        google()
+        mavenCentral()
+    }
+}
+
+apply plugin: 'com.android.library'
+
+android {
+    // Conditional for compatibility with AGP <4.2.
+    if (project.android.hasProperty("namespace")) {
+        namespace 'com.alexmercerind.media_kit_libs_android_video'
+    }
+
+    compileSdkVersion 36
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+
+    defaultConfig {
+        minSdkVersion 16
+    }
+
+    dependencies {
+        implementation fileTree(dir: "$buildDir/output", include: "*.jar")
+    }
+}
+
+task downloadDependencies(type: Exec) {   
+        // Delete previously created /output subdirectory.
+
+        def outputDir = file("$buildDir/output")
+        if (outputDir.exists()) {
+            outputDir.deleteDir()
+        }
+        outputDir.mkdirs()
+
+        // Kodix: builds with every decoder (RealVideo) and filter (even loudness), kept in this package. See KODIX.md.
+        def engines = [
+            "encoders-gpl-arm64-v8a.jar": "2cd23de82e7cfe972fb1cd5be691b382",
+            "encoders-gpl-armeabi-v7a.jar": "156e18195dc7c8ebee9047da542bc804"
+        ]
+        engines.each { name, md5 ->
+            def file = file("$projectDir/../engine/$name")
+            def found = MessageDigest.getInstance("MD5").digest(Files.readAllBytes(file.toPath())).encodeHex().toString()
+            if (found != md5) {
+                throw new GradleException("$file is damaged")
+            }
+            copy {
+                from file
+                into outputDir
+            }
+        }
+}
+
+assemble.dependsOn(downloadDependencies)
