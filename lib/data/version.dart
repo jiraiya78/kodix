@@ -1,6 +1,6 @@
 /// Same as in pubspec.yaml (checked by a test). An older number can be given
 /// when building, to try out updating.
-const appVersion = String.fromEnvironment('KODIX_VERSION', defaultValue: '0.8.1');
+const appVersion = String.fromEnvironment('KODIX_VERSION', defaultValue: '0.8.2');
 
 /// Where new versions come from.
 const updateRepository = 'jiraiya78/kodix';

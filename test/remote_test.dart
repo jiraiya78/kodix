@@ -107,14 +107,33 @@ void main() {
       walked.add(_on());
     }
     expect(_on(), 'Audio and subtitles', reason: '$walked');
-    await press(LogicalKeyboardKey.arrowRight);
-    expect(_on(), 'Audio and subtitles');
     await press(LogicalKeyboardKey.select);
     expect(open(), isTrue);
+    expect(find.text('Subtitles'), findsOneWidget);
+    expect(find.text('Loudness'), findsNothing);
+    await press(LogicalKeyboardKey.escape);
+    await press(LogicalKeyboardKey.select);
+    await press(LogicalKeyboardKey.select);
+    for (var i = 0; i < 6 && _on() != 'Playback settings'; i++) {
+      await press(LogicalKeyboardKey.arrowRight);
+    }
+    expect(_on(), 'Playback settings', reason: 'it sits beside the subtitle button');
+    await press(LogicalKeyboardKey.select);
+    expect(open(), isTrue);
+    expect(find.text('Loudness'), findsOneWidget);
+    expect(find.text('Subtitles'), findsNothing);
     await press(LogicalKeyboardKey.escape);
     expect(open(), isFalse);
     await press(LogicalKeyboardKey.contextMenu);
     expect(open(), isTrue, reason: 'the menu key opens it at once');
+    await press(LogicalKeyboardKey.escape);
+
+    // OK with the controls gone brings them back and goes to them.
+    (tester.state(find.byType(PlayerPage)) as dynamic).hideControlsForTest();
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump(const Duration(seconds: 1));
+    await press(LogicalKeyboardKey.select);
+    expect(_on(), anyOf('Play', 'Pause'), reason: 'one OK is enough when they were hidden');
 
     await tester.pumpWidget(const SizedBox());
     await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 500)));

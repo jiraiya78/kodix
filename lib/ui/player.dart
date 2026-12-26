@@ -60,7 +60,7 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
   late VideoItem _item = widget.item;
 
   Timer? _hide, _save, _statsTimer;
-  bool _controls = true, _started = false, _tracksOpen = false, _showStats = false, _leaving = false;
+  bool _controls = true, _started = false, _tracksOpen = false, _settingsPanel = false, _showStats = false, _leaving = false;
   /// The controls have faded out completely and are not built at all.
   bool _faded = false;
   String? _error;
@@ -407,6 +407,9 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
     });
   }
 
+  @visibleForTesting
+  void hideControlsForTest() => _hideControls();
+
   void _hideControls() {
     _focus.requestFocus();
     setState(() => _controls = false);
@@ -465,13 +468,14 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
 
   /// A remote's OK on the film: pause or go on, and be on the buttons for what comes next.
   void _okOnFilm() {
-    _togglePlay();
+    // The buttons first: pausing shows the controls, and they would then seem to be there already.
     if (widget.remote) _toButtons();
+    _togglePlay();
   }
 
   Map<ShortcutActivator, VoidCallback> get _keys => {
     // Remotes that have these keys open the menu straight away.
-    const SingleActivator(LogicalKeyboardKey.contextMenu): _toggleTracks,
+    const SingleActivator(LogicalKeyboardKey.contextMenu): () => _tracksOpen ? _toggleTracks() : _openPanel(settings: true),
     const SingleActivator(LogicalKeyboardKey.closedCaptionToggle): _toggleTracks,
     const SingleActivator(LogicalKeyboardKey.mediaAudioTrack): _toggleTracks,
     const SingleActivator(LogicalKeyboardKey.info): _toggleStats,
@@ -505,6 +509,13 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
   void _togglePlay() {
     _player.playOrPause();
     _wake();
+  }
+
+  /// The side panel: audio and subtitles, or the playback settings.
+  void _openPanel({required bool settings}) {
+    _settingsPanel = settings;
+    if (!_tracksOpen) return _toggleTracks();
+    setState(() {});
   }
 
   void _toggleTracks() {
@@ -777,7 +788,8 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
           ),
         ),
       if (!widget.remote) const Spacer(),
-      RoundButton(icon: Icons.subtitles_outlined, label: 'Audio and subtitles', onPressed: _toggleTracks),
+      RoundButton(icon: Icons.subtitles_outlined, label: 'Audio and subtitles', onPressed: () => _openPanel(settings: false)),
+      RoundButton(icon: Icons.settings_outlined, label: 'Playback settings', onPressed: () => _openPanel(settings: true)),
       if (!widget.remote)
         ValueListenableBuilder(
           valueListenable: fullscreen,
@@ -841,10 +853,11 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
                   // On the left: at the right it would sit right under the window's own close button.
                   RoundButton(icon: Icons.close, label: 'Close', focusNode: _closeTracks, onPressed: _toggleTracks),
                   const SizedBox(width: 4),
-                  const Text('Audio', style: Type.row),
+                  Text(_settingsPanel ? 'Settings' : 'Audio', style: Type.row),
                 ],
               ),
               const SizedBox(height: 8),
+              if (!_settingsPanel) ...[
               for (final (i, t) in audio.indexed)
                 _TrackRow(
                   _trackName(t.title, t.language, i),
@@ -852,6 +865,23 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
                   () => _player.setAudioTrack(t),
                 ),
               const SizedBox(height: 26),
+              const Text('Subtitles', style: Type.row),
+              const SizedBox(height: 8),
+              _TrackRow('Off', now.subtitle.id == 'no', () => _player.setSubtitleTrack(SubtitleTrack.no())),
+              for (final (i, t) in subs.indexed)
+                _TrackRow(_trackName(t.title, t.language, i), now.subtitle.id == t.id, () => _player.setSubtitleTrack(t)),
+              if (subs.isNotEmpty) ...[
+                const SizedBox(height: 22),
+                _stepper('Timing', '${_subDelay >= 0 ? '+' : ''}${_subDelay.toStringAsFixed(1)} s', (d) {
+                  _subDelay += d * .1;
+                  (_player.platform! as NativePlayer).setProperty('sub-delay', _subDelay.toStringAsFixed(2));
+                }),
+                _stepper('Size', '${(_subScale * 100).round()}%', (d) {
+                  _subScale = (_subScale + d * .1).clamp(.5, 2);
+                  (_player.platform! as NativePlayer).setProperty('sub-scale', _subScale.toStringAsFixed(2));
+                }),
+              ],
+              ] else ...[
               const Text('Loudness', style: Type.row),
               const SizedBox(height: 8),
               for (final b in SoundBoost.values) _TrackRow(b.label, library.sound == b, () => _setSound(b)),
@@ -869,22 +899,6 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
               const SizedBox(height: 8),
               _TrackRow('Hidden', !_showStats, () => _showStats ? _toggleStats() : null),
               _TrackRow('Shown over the film', _showStats, () => _showStats ? null : _toggleStats()),
-              const SizedBox(height: 26),
-              const Text('Subtitles', style: Type.row),
-              const SizedBox(height: 8),
-              _TrackRow('Off', now.subtitle.id == 'no', () => _player.setSubtitleTrack(SubtitleTrack.no())),
-              for (final (i, t) in subs.indexed)
-                _TrackRow(_trackName(t.title, t.language, i), now.subtitle.id == t.id, () => _player.setSubtitleTrack(t)),
-              if (subs.isNotEmpty) ...[
-                const SizedBox(height: 22),
-                _stepper('Timing', '${_subDelay >= 0 ? '+' : ''}${_subDelay.toStringAsFixed(1)} s', (d) {
-                  _subDelay += d * .1;
-                  (_player.platform! as NativePlayer).setProperty('sub-delay', _subDelay.toStringAsFixed(2));
-                }),
-                _stepper('Size', '${(_subScale * 100).round()}%', (d) {
-                  _subScale = (_subScale + d * .1).clamp(.5, 2);
-                  (_player.platform! as NativePlayer).setProperty('sub-scale', _subScale.toStringAsFixed(2));
-                }),
               ],
             ],
           );
