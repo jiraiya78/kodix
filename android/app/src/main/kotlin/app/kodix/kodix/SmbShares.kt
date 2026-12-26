@@ -71,8 +71,10 @@ private val staleSession = setOf(0xC00000C9L, 0xC0000203L, 0xC000035CL)
 /**
  * Access to SMB shares. Writing is limited to the .kodix folder.
  *
- * One connection per server and user is shared by every read; SMB carries many
+ * One connection per shared folder is used by every read in it; SMB carries many
  * requests on it at once. When it breaks, the next request opens a new one.
+ * Two folders must not share a connection: a Windows server was seen to answer
+ * requests for one with the other's contents, or with an error.
  */
 class SmbShares(private val savedLogin: (server: String, share: String) -> Login?) {
     private class Link(val client: SMBClient, val connection: Connection, val session: Session, val password: String?) {
@@ -123,7 +125,7 @@ class SmbShares(private val savedLogin: (server: String, share: String) -> Login
 
     private fun link(p: SmbPath, login: Login? = null): Link {
         val use = login ?: loginFor(p)
-        val key = "${p.server}:${p.port}|${use?.user?.lowercase() ?: ""}"
+        val key = "${p.server}:${p.port}/${p.share.lowercase()}|${use?.user?.lowercase() ?: ""}"
         synchronized(locks.getOrPut(key) { Any() }) {
             links[key]?.takeIf { it.connection.isConnected && (login == null || it.password == login.password) }?.let { return it }
             val fresh = open(p, use)

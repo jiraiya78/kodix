@@ -88,8 +88,7 @@ class _HomePageState extends State<HomePage> {
       final heroHeight = tall < 500 ? tall * .95 : (tall * .7).clamp(460.0, 1100.0);
       final wide = context.compact ? 250.0 : 320.0;
 
-      return ListView(
-        controller: _scroll,
+      return RemoteScroll(controller: _scroll, builder: (scroll) => ListView(controller: scroll, 
         padding: EdgeInsets.only(bottom: 40 + context.bottomInset),
         children: [
           SizedBox(
@@ -114,7 +113,7 @@ class _HomePageState extends State<HomePage> {
           _posters('My list', mine),
           for (final g in top.take(8)) _posters(g.key, g.value.take(30).toList()),
         ],
-      );
+      ));
     },
   );
 

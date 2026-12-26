@@ -93,7 +93,7 @@ class PhotosPage extends StatelessWidget {
     listenable: library,
     builder: (context, _) {
       final albums = library.albums;
-      return CustomScrollView(
+      return RemoteScroll(builder: (scroll) => CustomScrollView(controller: scroll, 
         slivers: [
           SliverPadding(
             padding: EdgeInsets.fromLTRB(context.gutter, context.navHeight + 24, context.gutter, 24),
@@ -119,7 +119,7 @@ class PhotosPage extends StatelessWidget {
               ),
             ),
         ],
-      );
+      ));
     },
   );
 }
@@ -161,7 +161,7 @@ class _AlbumPage extends StatelessWidget {
   Widget build(BuildContext context) => BackScope(
     child: Scaffold(
       body: AmbientBackground(
-        child: CustomScrollView(
+        child: RemoteScroll(builder: (scroll) => CustomScrollView(controller: scroll, 
           slivers: [
             SliverPadding(
               padding: EdgeInsets.fromLTRB(context.gutter - 12, context.topInset + 8, context.gutter, 22),
@@ -201,7 +201,7 @@ class _AlbumPage extends StatelessWidget {
               ),
             ),
           ],
-        ),
+        )),
       ),
     ),
   );

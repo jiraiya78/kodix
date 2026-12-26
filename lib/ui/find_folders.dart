@@ -257,7 +257,7 @@ class _FindFoldersState extends State<FindFolders> {
     onPopInvokedWithResult: (popped, _) => popped ? null : _up(),
     child: Scaffold(
       body: BackScope(
-        child: ListView(
+        child: RemoteScroll(builder: (scroll) => ListView(controller: scroll, 
           padding: EdgeInsets.fromLTRB(
             context.gutter,
             context.topInset + 16,
@@ -297,7 +297,7 @@ class _FindFoldersState extends State<FindFolders> {
               ),
             ),
           ],
-        ),
+        )),
       ),
     ),
   );

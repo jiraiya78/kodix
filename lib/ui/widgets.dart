@@ -65,6 +65,9 @@ class Pressable extends StatefulWidget {
   final FocusNode? focusNode;
   final double radius;
 
+  /// Whether the button around [context] has the remote's or keyboard's focus.
+  static bool focused(BuildContext context) => context.dependOnInheritedWidgetOfExactType<_Focused>()?.focused ?? false;
+
   @override
   State<Pressable> createState() => _PressableState();
 }
@@ -121,13 +124,24 @@ class _PressableState extends State<Pressable> {
           position: DecorationPosition.foreground,
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(widget.radius),
-            border: _focus ? Border.all(color: ivory, width: 2.5) : null,
+            border: _focus ? Border.all(color: focusColor, width: 3.5, strokeAlign: BorderSide.strokeAlignOutside) : null,
           ),
-          child: widget.builder(context, _hover || _focus),
+          child: _Focused(
+            focused: _focus,
+            child: Builder(builder: (context) => widget.builder(context, _hover || _focus)),
+          ),
         ),
       ),
     ),
   );
+}
+
+class _Focused extends InheritedWidget {
+  const _Focused({required this.focused, required super.child});
+  final bool focused;
+
+  @override
+  bool updateShouldNotify(_Focused old) => old.focused != focused;
 }
 
 class PillButton extends StatelessWidget {
@@ -153,14 +167,19 @@ class PillButton extends StatelessWidget {
     onFocus: onFocus,
     onPressed: onPressed,
     builder: (context, lit) {
-      final fg = primary ? ink : ivory;
+      final focus = Pressable.focused(context);
+      final fg = primary || focus ? ink : ivory;
       return AnimatedContainer(
         duration: const Duration(milliseconds: 140),
         height: 48,
         padding: EdgeInsets.only(left: icon == null ? 22 : 16, right: 22),
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(8),
-          color: primary ? (lit ? Colors.white : ivory) : Colors.white.withValues(alpha: lit ? .22 : .12),
+          color: focus
+              ? focusColor
+              : primary
+              ? (lit ? Colors.white : ivory)
+              : Colors.white.withValues(alpha: lit ? .22 : .12),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
@@ -204,9 +223,9 @@ class RoundButton extends StatelessWidget {
         height: size,
         decoration: BoxDecoration(
           shape: BoxShape.circle,
-          color: Colors.white.withValues(alpha: lit ? .2 : 0),
+          color: Pressable.focused(context) ? focusColor : Colors.white.withValues(alpha: lit ? .2 : 0),
         ),
-        child: Icon(icon, color: ivory, size: size * .55),
+        child: Icon(icon, color: Pressable.focused(context) ? ink : ivory, size: size * .55),
       ),
     ),
   );
@@ -227,9 +246,13 @@ class Choice extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(8),
-        color: selected ? ivory : Colors.white.withValues(alpha: lit ? .16 : .07),
+        color: Pressable.focused(context)
+            ? focusColor
+            : selected
+            ? ivory
+            : Colors.white.withValues(alpha: lit ? .16 : .07),
       ),
-      child: Text(label, style: Type.label.copyWith(color: selected ? ink : ivory)),
+      child: Text(label, style: Type.label.copyWith(color: selected || Pressable.focused(context) ? ink : ivory)),
     ),
   );
 }
@@ -477,15 +500,20 @@ Route<T> fadeRoute<T>(Widget page) => PageRouteBuilder(
   ),
 );
 
-/// Up and down on a page that mixes buttons with things to read.
+/// The arrows on a scrolling page.
 ///
 /// Focus alone only stops at buttons, and leaves for the menu while the page is
 /// still scrolled. Here the page scrolls when the next button is out of sight or
-/// there is none, so everything can be read, right up to the first line.
+/// there is none, so everything can be read, right up to the first line. At the
+/// bottom and at the ends of a row the focus stays where it is.
 class RemoteScroll extends StatefulWidget {
-  const RemoteScroll({super.key, required this.controller, required this.child});
-  final ScrollController controller;
-  final Widget child;
+  const RemoteScroll({super.key, required this.builder, this.controller});
+
+  /// Given by pages that move the view themselves.
+  final ScrollController? controller;
+
+  /// Builds the page around the controller of its scrolling view.
+  final Widget Function(ScrollController scroll) builder;
 
   @override
   State<RemoteScroll> createState() => _RemoteScrollState();
@@ -493,18 +521,33 @@ class RemoteScroll extends StatefulWidget {
 
 class _RemoteScrollState extends State<RemoteScroll> {
   final _node = FocusNode(canRequestFocus: false, skipTraversal: true, debugLabel: 'RemoteScroll');
+  late final ScrollController _scroll = widget.controller ?? ScrollController();
 
   @override
   void dispose() {
     _node.dispose();
+    if (widget.controller == null) _scroll.dispose();
     super.dispose();
   }
 
   /// True when the press has been dealt with.
   bool move(TraversalDirection way) {
     final now = FocusManager.instance.primaryFocus;
-    if (now == null || !widget.controller.hasClients) return false;
-    final up = way == TraversalDirection.up, view = widget.controller.position;
+    if (now == null || !_scroll.hasClients) return false;
+    if (way == TraversalDirection.left || way == TraversalDirection.right) {
+      // A text field needs these for its cursor.
+      if (now.context?.findAncestorStateOfType<EditableTextState>() != null) return false;
+      final left = way == TraversalDirection.left;
+      // Something beside it in the same row: the usual rules find it.
+      return !_node.traversalDescendants.any(
+        (n) =>
+            n != now &&
+            n.rect.top < now.rect.bottom &&
+            n.rect.bottom > now.rect.top &&
+            (left ? n.rect.center.dx < now.rect.left : n.rect.center.dx > now.rect.right),
+      );
+    }
+    final up = way == TraversalDirection.up, view = _scroll.position;
     final box = context.findRenderObject()! as RenderBox;
     final top = box.localToGlobal(Offset.zero).dy, seen = (top + context.navHeight, top + box.size.height - context.bottomInset);
     double gap(FocusNode n) => up ? now.rect.top - n.rect.bottom : n.rect.top - now.rect.bottom;
@@ -531,7 +574,8 @@ class _RemoteScrollState extends State<RemoteScroll> {
       }
     }
     final end = up ? view.minScrollExtent : view.maxScrollExtent;
-    if ((view.pixels - end).abs() < 1) return ahead.isNotEmpty;
+    // Nothing further: stay. Only at the very top does up go on to the menu.
+    if ((view.pixels - end).abs() < 1) return !up || ahead.isNotEmpty;
     final step = (seen.$2 - seen.$1) * .6;
     view.animateTo(
       (view.pixels + (up ? -step : step)).clamp(view.minScrollExtent, view.maxScrollExtent),
@@ -549,11 +593,13 @@ class _RemoteScrollState extends State<RemoteScroll> {
       final way = switch (e.logicalKey) {
         LogicalKeyboardKey.arrowUp => TraversalDirection.up,
         LogicalKeyboardKey.arrowDown => TraversalDirection.down,
+        LogicalKeyboardKey.arrowLeft => TraversalDirection.left,
+        LogicalKeyboardKey.arrowRight => TraversalDirection.right,
         _ => null,
       };
       return way != null && move(way) ? KeyEventResult.handled : KeyEventResult.ignored;
     },
-    child: widget.child,
+    child: widget.builder(_scroll),
   );
 }
 

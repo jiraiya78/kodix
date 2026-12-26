@@ -94,6 +94,23 @@ class SmbSharesTest {
         s.close(id)
     }
 
+    /** Each folder must show its own contents, whatever was asked for before. */
+    @Test
+    fun twoFoldersKeepTheirOwnContents() {
+        assumeTrue(root != null)
+        val other = root!!.substringBeforeLast('/') + "/other"
+        val s = SmbShares { _, _ -> Login("tester", "test-only") }
+        fun names(path: String) = s.list(path).map { it.name }
+        val mine = names(root)
+        val theirs = names(other)
+        assertEquals(listOf("Only in other"), theirs)
+        assertTrue("Only in other" !in mine)
+        val pool = java.util.concurrent.Executors.newFixedThreadPool(16)
+        val asked = List(200) { i -> pool.submit<Boolean> { if (i % 2 == 0) names(root) == mine else names(other) == theirs } }
+        assertEquals(0, asked.count { !it.get() })
+        pool.shutdown()
+    }
+
     @Test
     fun listsTheSharedFolders() {
         assumeTrue(root != null)

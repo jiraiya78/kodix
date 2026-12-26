@@ -42,7 +42,7 @@ class _SearchPageState extends State<SearchPage> {
     listenable: library,
     builder: (context, _) {
       final hits = _find();
-      return CustomScrollView(
+      return RemoteScroll(builder: (scroll) => CustomScrollView(controller: scroll, 
         slivers: [
           SliverPadding(
             padding: EdgeInsets.fromLTRB(context.gutter, context.navHeight + 24, context.gutter, 28),
@@ -71,7 +71,7 @@ class _SearchPageState extends State<SearchPage> {
               child: EmptyNote('Nothing matches "$_query"', 'Try part of the title, or an actor\'s name.'),
             ),
         ],
-      );
+      ));
     },
   );
 }

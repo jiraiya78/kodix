@@ -94,8 +94,7 @@ class _DetailPageState extends State<DetailPage> {
     final listed = library.myList.contains(t.id);
     final episodes = t.items.where((i) => i.season == _season).toList();
 
-    return ListView(
-      controller: _scroll,
+    return RemoteScroll(controller: _scroll, builder: (scroll) => ListView(controller: scroll, 
       padding: EdgeInsets.fromLTRB(context.gutter, size.height * (t.isSeries ? .2 : .3), context.gutter, 60 + MediaQuery.viewPaddingOf(context).bottom),
       children: [
         Align(alignment: Alignment.centerLeft, child: TitleLogo(t, maxHeight: 170)),
@@ -188,7 +187,7 @@ class _DetailPageState extends State<DetailPage> {
           for (final e in episodes) _EpisodeRow(t, e, key: ValueKey(e.path)),
         ],
       ],
-    );
+    ));
   }
 }
 

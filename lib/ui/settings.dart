@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../app.dart';
 import '../data/library.dart';
+import '../data/catalogue.dart';
 import '../data/models.dart';
 import '../data/picture.dart';
 import '../data/sound.dart';
@@ -29,7 +30,6 @@ class SettingsPage extends StatefulWidget {
 }
 
 class _SettingsPageState extends State<SettingsPage> {
-  final _scroll = ScrollController();
   final _path = TextEditingController();
   final _user = TextEditingController(), _password = TextEditingController();
   final _key = TextEditingController(text: library.tmdbKey == library.builtInKey ? '' : library.tmdbKey);
@@ -39,7 +39,6 @@ class _SettingsPageState extends State<SettingsPage> {
 
   @override
   void dispose() {
-    _scroll.dispose();
     _path.dispose();
     _user.dispose();
     _password.dispose();
@@ -110,9 +109,8 @@ class _SettingsPageState extends State<SettingsPage> {
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: library,
     builder: (context, _) => RemoteScroll(
-      controller: _scroll,
-      child: ListView(
-        controller: _scroll,
+      builder: (scroll) => ListView(
+        controller: scroll,
         padding: EdgeInsets.fromLTRB(
           context.gutter,
           context.navHeight + 24,
@@ -243,6 +241,11 @@ class _SettingsPageState extends State<SettingsPage> {
 
   String _about(MediaSource s) {
     if (library.offline.contains(s.path)) return 'Unreachable';
+    final c = library.catalogue;
+    // Nothing is counted until every folder has been read.
+    if (c.running && c.stage == Stage.folders && !library.titles.any((t) => t.items.any((i) => insideOf(s.path, i.path) != null))) {
+      return 'Being read';
+    }
     final sharing = sharingText(library.catalogue.sharingOf(s));
     return [sourceNumbers(s), if (sharing.isNotEmpty) sharing].join('. ');
   }

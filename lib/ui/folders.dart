@@ -107,7 +107,7 @@ class _FolderList extends StatelessWidget {
     if (path != null) list.sort((a, b) => naturalOrder(a.name, b.name));
     files.sort((a, b) => naturalOrder(a.$3, b.$3));
 
-    return CustomScrollView(
+    return RemoteScroll(builder: (scroll) => CustomScrollView(controller: scroll, 
       slivers: [
         SliverPadding(
           padding: EdgeInsets.fromLTRB(context.gutter, context.navHeight + (opened ? 4 : 24), context.gutter, 18),
@@ -143,7 +143,7 @@ class _FolderList extends StatelessWidget {
             ),
           ),
       ],
-    );
+    ));
   }
 }
 

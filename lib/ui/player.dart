@@ -27,7 +27,11 @@ Future<void> play(BuildContext context, Title title, VideoItem item, {bool fromS
 const _realVideo = 'It uses a kind of RealVideo that Kodix can\'t show.';
 
 class PlayerPage extends StatefulWidget {
-  const PlayerPage({super.key, required this.title, required this.item, this.fromStart = false});
+  PlayerPage({super.key, required this.title, required this.item, this.fromStart = false, bool? remote})
+    : remote = remote ?? Platform.isAndroid;
+
+  /// Worked with a remote (or fingers), as on Android: the arrows lead to the buttons.
+  final bool remote;
   final Title title;
   final VideoItem item;
   final bool fromStart;
@@ -49,13 +53,16 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
   final _subs = <StreamSubscription<void>>[];
 
   /// The film itself. While it has focus, arrow keys seek; once a button has it, they move between buttons.
-  final _focus = FocusNode();
+  // Not one of the stops when the arrows move between buttons: it fills the screen.
+  final _focus = FocusNode(skipTraversal: true);
   final _playButton = FocusNode(), _closeTracks = FocusNode();
   bool get _onFilm => _focus.hasPrimaryFocus;
   late VideoItem _item = widget.item;
 
   Timer? _hide, _save, _statsTimer;
   bool _controls = true, _started = false, _tracksOpen = false, _showStats = false, _leaving = false;
+  /// The controls have faded out completely and are not built at all.
+  bool _faded = false;
   String? _error;
   String _stats = '';
   /// The engine's normal choice of video decoder on this device.
@@ -125,7 +132,9 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
       await native.setProperty(key, value);
     }
     final output = await _video.platform.future;
-    output.fit = (video) => _quality == PictureQuality.fast ? null : fitInside(video, _screen);
+    // A 4K film drawn at full size for a 1080p screen is more than a TV's graphics chip
+    // can do, so Android draws at screen size at every quality.
+    output.fit = (video) => _quality == PictureQuality.fast && !Platform.isAndroid ? null : fitInside(video, _screen);
     if (playing) await output.refit();
   }
 
@@ -383,10 +392,16 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
   }
 
   void _wake() {
-    if (!_controls) setState(() => _controls = true);
+    if (!_controls) {
+      setState(() {
+        _controls = true;
+        _faded = false;
+      });
+    }
     chromeVisible.value = true;
     _hide?.cancel();
-    _hide = Timer(const Duration(seconds: 3), () {
+    // Longer while a remote is walking along the buttons.
+    _hide = Timer(Duration(seconds: widget.remote && !_onFilm ? 6 : 3), () {
       if (!mounted || !_player.state.playing || _tracksOpen || !_started) return;
       _hideControls();
     });
@@ -442,21 +457,33 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
             'Network ${speed.toStringAsFixed(1)} MB/s\n'
             '${ahead.toStringAsFixed(0)} MB ready ahead\n'
             '$engine\n'
-            'Drawn at ${drawn?.width.round() ?? 0} x ${drawn?.height.round() ?? 0}, quality ${_quality.label.toLowerCase()}',
+            'Drawn at ${drawn?.width.round() ?? 0} x ${drawn?.height.round() ?? 0}, quality ${_quality.label.toLowerCase()}\n'
+            'Screen ${View.of(context).display.refreshRate.toStringAsFixed(2)} per second',
       );
     });
   }
 
+  /// A remote's OK on the film: pause or go on, and be on the buttons for what comes next.
+  void _okOnFilm() {
+    _togglePlay();
+    if (widget.remote) _toButtons();
+  }
+
   Map<ShortcutActivator, VoidCallback> get _keys => {
+    // Remotes that have these keys open the menu straight away.
+    const SingleActivator(LogicalKeyboardKey.contextMenu): _toggleTracks,
+    const SingleActivator(LogicalKeyboardKey.closedCaptionToggle): _toggleTracks,
+    const SingleActivator(LogicalKeyboardKey.mediaAudioTrack): _toggleTracks,
+    const SingleActivator(LogicalKeyboardKey.info): _toggleStats,
     if (_onFilm) ...{
       const SingleActivator(LogicalKeyboardKey.space): _togglePlay,
-      const SingleActivator(LogicalKeyboardKey.enter): _togglePlay,
-      const SingleActivator(LogicalKeyboardKey.select): _togglePlay,
+      const SingleActivator(LogicalKeyboardKey.enter): _okOnFilm,
+      const SingleActivator(LogicalKeyboardKey.select): _okOnFilm,
       const SingleActivator(LogicalKeyboardKey.arrowLeft): () => _seekBy(-10),
       const SingleActivator(LogicalKeyboardKey.arrowRight): () => _seekBy(10),
       // A remote has its own volume keys, so there up and down reach the buttons.
-      const SingleActivator(LogicalKeyboardKey.arrowUp): Platform.isAndroid ? _toButtons : () => _volume(5),
-      const SingleActivator(LogicalKeyboardKey.arrowDown): Platform.isAndroid ? _toButtons : () => _volume(-5),
+      const SingleActivator(LogicalKeyboardKey.arrowUp): widget.remote ? _toButtons : () => _volume(5),
+      const SingleActivator(LogicalKeyboardKey.arrowDown): widget.remote ? _toButtons : () => _volume(-5),
     },
     const SingleActivator(LogicalKeyboardKey.keyK): _togglePlay,
     const SingleActivator(LogicalKeyboardKey.mediaPlayPause): _togglePlay,
@@ -492,7 +519,11 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
   }
 
   void _toButtons() {
+    // Hidden buttons take no focus until they are drawn again. Visible ones must not wait
+    // for a redraw, as nothing may cause one while the film is paused.
+    final hidden = !_controls;
     _wake();
+    if (!hidden) return _playButton.requestFocus();
     WidgetsBinding.instance.addPostFrameCallback((_) => mounted ? _playButton.requestFocus() : null);
   }
 
@@ -627,9 +658,12 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
         child: AnimatedOpacity(
           opacity: _controls ? 1 : 0,
           duration: const Duration(milliseconds: 200),
+          onEnd: () => _controls ? null : setState(() => _faded = true),
           child: ExcludeFocus(
             excluding: !_controls || _tracksOpen,
-            child: Padding(
+            // Hidden controls must not go on following the film: every redraw of
+            // the screen takes time from drawing the film itself.
+            child: _faded && !_controls ? const SizedBox.expand() : Padding(
               padding: EdgeInsets.fromLTRB(context.gutter - 12, context.topInset + 8, context.gutter - 12, 26),
               child: Column(
                 children: [
@@ -705,7 +739,7 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
       if (_next != null) RoundButton(icon: Icons.skip_next_rounded, label: 'Next episode', onPressed: _playNext),
       const SizedBox(width: 8),
       // Phones, tablets and remotes have volume keys.
-      if (!Platform.isAndroid)
+      if (!widget.remote)
         StreamBuilder(
           stream: _player.stream.volume,
           initialData: _player.state.volume,
@@ -742,9 +776,9 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
             ],
           ),
         ),
-      const Spacer(),
+      if (!widget.remote) const Spacer(),
       RoundButton(icon: Icons.subtitles_outlined, label: 'Audio and subtitles', onPressed: _toggleTracks),
-      if (!Platform.isAndroid)
+      if (!widget.remote)
         ValueListenableBuilder(
           valueListenable: fullscreen,
           builder: (_, on, _) => RoundButton(
@@ -758,10 +792,11 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
 
   /// Offered during the credits.
   Widget _nextOffer() => StreamBuilder(
-    stream: _player.stream.position,
+    // Once a second is enough, and only near the end.
+    stream: _player.stream.position.map((at) => (_player.state.duration - at).inSeconds.clamp(0, 26)).distinct(),
     builder: (_, s) {
       final d = _player.state.duration;
-      final left = d - (s.data ?? Duration.zero);
+      final left = Duration(seconds: s.data ?? 26);
       final show = _started && _next != null && d.inSeconds > 120 && left.inSeconds <= 25 && left.inSeconds > 0;
       return AnimatedPositioned(
         duration: const Duration(milliseconds: 260),
@@ -1038,8 +1073,8 @@ class _ScrubberState extends State<_Scrubber> {
     },
   );
 
-  Widget _bar(double width, Color color, bool big) => AnimatedContainer(
-    duration: const Duration(milliseconds: 90),
+  // Not animated: the position changes all the time, and an animation would never end.
+  Widget _bar(double width, Color color, bool big) => Container(
     width: width,
     height: big ? 6 : 4,
     decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(3)),

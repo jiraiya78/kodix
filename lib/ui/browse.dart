@@ -48,7 +48,7 @@ class _BrowsePageState extends State<BrowsePage> {
           _Sort.rating => (a, b) => (b.rating ?? 0).compareTo(a.rating ?? 0),
         });
       final noun = widget.series ? 'series' : 'movies';
-      return CustomScrollView(
+      return RemoteScroll(builder: (scroll) => CustomScrollView(controller: scroll, 
         slivers: [
           SliverPadding(
             padding: EdgeInsets.fromLTRB(context.gutter, context.navHeight + 24, context.gutter, 24),
@@ -93,7 +93,7 @@ class _BrowsePageState extends State<BrowsePage> {
           else
             PosterGrid(list),
         ],
-      );
+      ));
     },
   );
 }

@@ -124,7 +124,10 @@ Future<ScanResult?> scan(
               progress(found, listings.length);
               sent.reset();
             }
-          }, onError: (Object _) {
+          }, onError: (Object e) {
+            // In the device's log, for finding out why a folder can't be read.
+            // ignore: avoid_print
+            print('Could not list ${l.dir}: $e');
             failed.add(l.dir);
           })
           .whenComplete(() {

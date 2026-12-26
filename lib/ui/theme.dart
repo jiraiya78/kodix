@@ -10,6 +10,9 @@ const ivory = Color(0xFFF4F1EA);
 const muted = Color(0xFFA6A8B0);
 const warning = Color(0xFFFFB4A2);
 
+/// Marks what a remote or the keyboard is on. Used for nothing else, so it can't be missed.
+const focusColor = Color(0xFFFFB81C);
+
 /// Measurements that follow the window: phone, tablet, TV or PC.
 extension Room on BuildContext {
   double get _width => MediaQuery.sizeOf(this).width;
@@ -56,7 +59,7 @@ ThemeData kodixTheme() {
       border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide.none),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(8),
-        borderSide: const BorderSide(color: ivory, width: 1.5),
+        borderSide: const BorderSide(color: focusColor, width: 3),
       ),
     ),
   );
