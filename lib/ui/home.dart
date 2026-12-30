@@ -64,10 +64,17 @@ class _HomePageState extends State<HomePage> {
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: library,
+    listenable: Listenable.merge([library, library.downloads]),
     builder: (context, _) {
-      if (library.titles.isEmpty) return _empty();
+      if (library.titles.isEmpty && library.downloads.titles().isEmpty) return _empty();
       final list = _pick();
+      // Nothing but downloads: the folders were removed in Settings.
+      if (list.isEmpty) {
+        return ListView(
+          padding: EdgeInsets.only(top: context.navHeight + 24),
+          children: [_posters('Downloaded', library.downloads.titles())],
+        );
+      }
       final hero = list[_featured % list.length];
       if (hero.tint != null && _featured == 0 && ambient.value == 0xFF2A3140) {
         WidgetsBinding.instance.addPostFrameCallback((_) => ambient.value = hero.tint!);
@@ -108,6 +115,7 @@ class _HomePageState extends State<HomePage> {
               count: going.length,
               builder: (_, i) => ContinueCard(going[i], width: wide),
             ),
+          _posters('Downloaded', library.downloads.titles()),
           _posters('Recently added movies', recent.where((t) => !t.isSeries).take(30).toList()),
           _posters('Recently added series', recent.where((t) => t.isSeries).take(30).toList()),
           _posters('My list', mine),

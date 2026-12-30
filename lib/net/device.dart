@@ -19,14 +19,15 @@ Future<({String folder, int bytes})> filmBuffer() async {
       }
     }
     await all.create(recursive: true);
-    final free = await _freeBytes(all.path);
+    final free = await freeBytes(all.path);
     return (folder: p.join(all.path, '$pid'), bytes: min(free ~/ 5, Platform.isAndroid ? 512 << 20 : 2 << 30));
   } on Exception {
     return (folder: all.path, bytes: 0);
   }
 }
 
-Future<int> _freeBytes(String folder) async {
+/// Bytes that may still be written where [folder] is.
+Future<int> freeBytes(String folder) async {
   if (Platform.isAndroid) return await _device.invokeMethod<int>('freeBytes', folder) ?? 0;
   if (!Platform.isWindows) return 0;
   final ask = DynamicLibrary.open('kernel32.dll').lookupFunction<
@@ -65,3 +66,16 @@ Future<bool> is64Bit() async => await _device.invokeMethod<bool>('is64Bit') ?? f
 
 /// Android: shows the system's question whether to install the package.
 Future<void> installApk(String path) => _device.invokeMethod<void>('install', path);
+
+/// Android: keeps Kodix running with the screen off while it downloads.
+Future<void> keepDownloading(String name) => _tellDevice('keepDownloading', name);
+Future<void> doneDownloading() => _tellDevice('doneDownloading');
+
+Future<void> _tellDevice(String method, [Object? argument]) async {
+  if (!Platform.isAndroid) return;
+  try {
+    await _device.invokeMethod<void>(method, argument);
+  } on PlatformException {
+    // The download goes on while the app is in view.
+  }
+}

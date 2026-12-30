@@ -212,7 +212,7 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
     if (_nextReady || !_started || left <= Duration.zero || left > const Duration(seconds: 90)) return;
     _nextReady = true;
     final next = _next;
-    if (next != null) unawaited(streams.prepareNext(next.path));
+    if (next != null) unawaited(streams.prepareNext(library.downloads.sourceOf(next.path)));
   }
 
   void _focusMoved() => mounted ? setState(() {}) : null;
@@ -245,7 +245,7 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
     _playButton.dispose();
     _closeTracks.dispose();
     chromeVisible.value = true;
-    final path = _item.path;
+    final path = library.downloads.sourceOf(_item.path);
     _player.dispose().whenComplete(() => streams.release(path));
     super.dispose();
   }
@@ -253,7 +253,9 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
   Future<void> _open(VideoItem item, {bool fromStart = false}) async {
     final session = ++_session;
     final timer = Stopwatch()..start();
-    final last = _item.path;
+    final last = library.downloads.sourceOf(_item.path);
+    // The copy on this device, when there is one; the server is then not needed.
+    final source = library.downloads.sourceOf(item.path);
     setState(() {
       _nextReady = false;
       _item = item;
@@ -291,10 +293,10 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
     await _applyPicture();
     await native.setProperty('sub-border-size', '2.2');
     await native.setProperty('sub-shadow-offset', '0');
-    await SmbLogin.connectSaved([item.path]);
+    await SmbLogin.connectSaved([source]);
     if (session != _session) return;
-    await _player.open(Media(streams.url(item.path), start: start));
-    if (last != item.path) unawaited(streams.release(last));
+    await _player.open(Media(streams.url(source), start: start));
+    if (last != source) unawaited(streams.release(last));
 
     if (_player.state.duration == Duration.zero) {
       await _player.stream.duration
@@ -319,7 +321,7 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
     _wake();
     await _loadSubtitles(item, session);
     final next = _next;
-    if (next != null) unawaited(streams.prefetch(next.path));
+    if (next != null) unawaited(streams.prefetch(library.downloads.sourceOf(next.path)));
     await Future<void>.delayed(const Duration(seconds: 6));
     if (session == _session && mounted) debugPrint('Play: ${await _engineReport()}');
   }
@@ -381,11 +383,14 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
 
   Future<void> _loadSubtitles(VideoItem item, int session) async {
     final native = _player.platform! as NativePlayer;
+    final downloaded = library.downloads.local(item.path) != null;
     for (final s in item.subtitles) {
       if (session != _session) return;
+      final from = downloaded ? library.downloads.localSubtitle(item.path, s.path) : s.path;
+      if (from == null) continue;
       await native.command([
         'sub-add',
-        streams.url(s.path),
+        streams.url(from),
         'auto',
         s.language == null
             ? p.basenameWithoutExtension(s.path)
@@ -490,7 +495,7 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
     setState(() => _showStats = !_showStats);
     if (!_showStats) return;
     _statsTimer = Timer.periodic(const Duration(seconds: 1), (_) async {
-      final s = await streams.stats(_item.path);
+      final s = await streams.stats(library.downloads.sourceOf(_item.path));
       if (!mounted || s == null) return;
       final speed = (s['bytesPerSecond'] as num) / 1e6, ahead = (s['aheadBytes'] as num) / 1e6;
       final st = _player.state;

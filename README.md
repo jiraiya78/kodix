@@ -9,6 +9,7 @@ One app for Windows and for Android phones, tablets and TV boxes.
 - Opens SMB shares with a user name and password, kept in Windows Credential Manager or the Android Keystore
 - Plays nearly everything, including RealVideo, using [mpv](https://mpv.io)
 - Brings all films to the same loudness
+- Downloads films and episodes to watch away from home, after showing the space they need
 - Artwork and descriptions from TMDB, shared between devices through a `.kodix` folder next to the films
 - Updates itself from this page
 

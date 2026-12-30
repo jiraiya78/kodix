@@ -81,7 +81,7 @@ class ContinueCard extends StatelessWidget {
       onPressed: () => play(context, title, item),
       onHighlight: () {
         if (title.tint != null) ambient.value = title.tint!;
-        streams.prefetch(item.path);
+        streams.prefetch(library.downloads.sourceOf(item.path));
       },
       builder: (context, lit) => SizedBox(
         width: width,

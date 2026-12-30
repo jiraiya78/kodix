@@ -9,6 +9,7 @@ import 'package:path/path.dart' as p;
 
 import '../net/smb_login.dart';
 import 'catalogue.dart';
+import 'downloads.dart';
 import 'models.dart';
 import 'scanner.dart';
 import 'shared_store.dart';
@@ -54,6 +55,7 @@ class Library extends ChangeNotifier {
   bool autoUpdate = true;
 
   late final catalogue = Catalogue(this);
+  late final downloads = Downloads(this);
 
   /// Sources that could not be reached in the last scan.
   List<String> offline = [];
@@ -68,6 +70,7 @@ class Library extends ChangeNotifier {
 
   Future<void> load() async {
     await _art.create(recursive: true);
+    await downloads.load();
     final s = await _read(_stateFile);
     if (s != null) {
       sources = [for (final x in s['sources'] as List) MediaSource.fromJson(x as Map<String, dynamic>)];
@@ -145,7 +148,7 @@ class Library extends ChangeNotifier {
     'matcher': matcherVersion,
   });
 
-  Future<void> flush() => _writes;
+  Future<void> flush() => Future.wait([_writes, downloads.flush()]);
 
   // ---- Settings ----
 

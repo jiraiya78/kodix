@@ -29,6 +29,9 @@ class StreamServer {
 
   String url(String path) => _url('file', path);
 
+  /// For taking a whole file, apart from anything that is playing.
+  String copyUrl(String path) => _url('copy', path);
+
   String _url(String verb, String path) {
     final ext = path.contains('.') ? path.substring(path.lastIndexOf('.')).toLowerCase() : '';
     final safeExt = RegExp(r'^\.[a-z0-9]{1,5}$').hasMatch(ext) ? ext : '';
@@ -124,6 +127,15 @@ Future<void> _handle(HttpRequest req, String token, ParallelReader Function(Stri
       return await res.close();
     }
     final path = utf8.decode(base64Url.decode(seg[2].split('.').first));
+    if (seg[1] == 'copy') {
+      // A reader of its own: no disk buffer, which would take the space twice.
+      final own = ParallelReader(path, open: openReader, readAhead: 16, maxBlocks: 24);
+      try {
+        return await _send(req, own);
+      } finally {
+        await own.dispose();
+      }
+    }
     final r = reader(path);
     if (seg[1] == 'prefetch') {
       await r.prefetch();
@@ -141,24 +153,7 @@ Future<void> _handle(HttpRequest req, String token, ParallelReader Function(Stri
       res.write(jsonEncode(r.stats()));
       return await res.close();
     }
-    final total = await r.length();
-    final range = parseRange(req.headers.value(HttpHeaders.rangeHeader), total);
-    res.headers
-      ..set(HttpHeaders.acceptRangesHeader, 'bytes')
-      ..contentType = ContentType.binary;
-    if (range == null) {
-      res.statusCode = HttpStatus.requestedRangeNotSatisfiable;
-      res.headers.set(HttpHeaders.contentRangeHeader, 'bytes */$total');
-      return await res.close();
-    }
-    final (start, end, partial) = range;
-    if (partial) {
-      res.statusCode = HttpStatus.partialContent;
-      res.headers.set(HttpHeaders.contentRangeHeader, 'bytes $start-${end - 1}/$total');
-    }
-    res.contentLength = end - start;
-    if (req.method != 'HEAD') await res.addStream(r.read(start, end));
-    await res.close();
+    await _send(req, r);
   } on FileSystemException {
     await _fail(res, HttpStatus.notFound);
   } on Exception {
@@ -167,6 +162,28 @@ Future<void> _handle(HttpRequest req, String token, ParallelReader Function(Stri
   } on StateError {
     await _fail(res, HttpStatus.badGateway);
   }
+}
+
+Future<void> _send(HttpRequest req, ParallelReader r) async {
+  final res = req.response;
+  final total = await r.length();
+  final range = parseRange(req.headers.value(HttpHeaders.rangeHeader), total);
+  res.headers
+    ..set(HttpHeaders.acceptRangesHeader, 'bytes')
+    ..contentType = ContentType.binary;
+  if (range == null) {
+    res.statusCode = HttpStatus.requestedRangeNotSatisfiable;
+    res.headers.set(HttpHeaders.contentRangeHeader, 'bytes */$total');
+    return await res.close();
+  }
+  final (start, end, partial) = range;
+  if (partial) {
+    res.statusCode = HttpStatus.partialContent;
+    res.headers.set(HttpHeaders.contentRangeHeader, 'bytes $start-${end - 1}/$total');
+  }
+  res.contentLength = end - start;
+  if (req.method != 'HEAD') await res.addStream(r.read(start, end));
+  await res.close();
 }
 
 Future<void> _fail(HttpResponse res, int code) async {

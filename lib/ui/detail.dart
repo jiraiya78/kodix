@@ -3,6 +3,7 @@ import 'package:path/path.dart' as p;
 
 import '../app.dart';
 import '../data/models.dart';
+import 'download_button.dart';
 import 'player.dart';
 import 'theme.dart';
 import 'widgets.dart';
@@ -31,7 +32,7 @@ class _DetailPageState extends State<DetailPage> {
     final next = library.nextUp(widget.title);
     _season = next.season ?? 1;
     // The start of the file is in memory before Play is pressed.
-    streams.prefetch(next.path);
+    streams.prefetch(library.downloads.sourceOf(next.path));
     if (widget.title.tint != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) => ambient.value = widget.title.tint!);
     }
@@ -137,6 +138,7 @@ class _DetailPageState extends State<DetailPage> {
                 icon: Icons.replay,
                 onPressed: () => play(context, t, next, fromStart: true),
               ),
+            if (!t.isSeries) DownloadButton(t, t.items.first),
             PillButton(
               label: listed ? 'In my list' : 'My list',
               icon: listed ? Icons.check : Icons.add,
@@ -197,7 +199,15 @@ class _VersionRow extends StatelessWidget {
   final VideoItem item;
 
   @override
-  Widget build(BuildContext context) => Pressable(
+  Widget build(BuildContext context) => Row(
+    children: [
+      Expanded(child: _name(context)),
+      const SizedBox(width: 8),
+      DownloadButton(title, item, round: true),
+    ],
+  );
+
+  Widget _name(BuildContext context) => Pressable(
     label: p.basename(item.path),
     onPressed: () => play(context, title, item),
     builder: (context, lit) => Container(
@@ -220,14 +230,14 @@ class _EpisodeRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final w = library.watched[item.path];
     final done = w?.done ?? false;
-    final thumb = context.compact ? 124.0 : 208.0;
+    final thumb = context.compact ? 104.0 : 208.0;
     return Row(
       children: [
         Expanded(
           child: Pressable(
             label: 'Episode ${item.episode}, ${item.name ?? ''}',
             onPressed: () => play(context, title, item),
-            onHighlight: () => streams.prefetch(item.path),
+            onHighlight: () => streams.prefetch(library.downloads.sourceOf(item.path)),
             builder: (context, lit) => AnimatedContainer(
               duration: const Duration(milliseconds: 140),
               padding: context.compact ? const EdgeInsets.symmetric(vertical: 8) : const EdgeInsets.all(12),
@@ -284,6 +294,7 @@ class _EpisodeRow extends StatelessWidget {
           ),
         ),
         const SizedBox(width: 8),
+        DownloadButton(title, item, round: true),
         RoundButton(
           icon: done ? Icons.check_circle : Icons.circle_outlined,
           label: done ? 'Mark as not watched' : 'Mark as watched',

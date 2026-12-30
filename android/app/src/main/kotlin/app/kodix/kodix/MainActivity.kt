@@ -42,6 +42,19 @@ class MainActivity : FlutterActivity() {
         MethodChannel(messenger, "kodix/device").setMethodCallHandler { call, result ->
             when (call.method) {
                 "freeBytes" -> result.success(StatFs(call.arguments as String).availableBytes)
+                "keepDownloading" -> {
+                    try {
+                        DownloadService.start(applicationContext, call.arguments as String)
+                        result.success(null)
+                    } catch (e: Exception) {
+                        // Android refuses while the app is not in view.
+                        result.error("keepDownloading", e.toString(), null)
+                    }
+                }
+                "doneDownloading" -> {
+                    DownloadService.stop(applicationContext)
+                    result.success(null)
+                }
                 "matchScreen" -> result.success(screen.match(call.arguments as Double))
                 "releaseScreen" -> {
                     screen.release()

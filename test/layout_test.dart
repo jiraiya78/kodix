@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
 
@@ -10,6 +11,7 @@ import 'package:kodix/data/models.dart';
 import 'package:kodix/main.dart' show capTextSize;
 import 'package:kodix/net/stream_server.dart';
 import 'package:kodix/ui/detail.dart';
+import 'package:kodix/ui/download_button.dart';
 import 'package:kodix/ui/shell.dart';
 import 'package:kodix/ui/theme.dart';
 import 'package:kodix/ui/widgets.dart';
@@ -64,6 +66,18 @@ void main() {
         ..sources = [const MediaSource('/mediabox/all Films 2', SourceKind.movies)]
         ..watched = {'/mediabox/all Films 2/3.mkv': WatchState(600, 6000, 5), '/tv/2.mkv': WatchState(300, 1400, 9)};
 
+      // One film on the device, one episode half way.
+      final root = app.library.root.path;
+      File('$root/downloads/a/3.mkv')
+        ..createSync(recursive: true)
+        ..writeAsBytesSync([0]);
+      File('$root/downloads.json').writeAsStringSync(jsonEncode([
+        for (final (t, i, folder, state) in [(film(3), film(3).items.single, 'a', 'done'), (series, series.items[2], 'b', 'paused')])
+          {'title': {...t.toJson(), 'items': [i.toJson()]}, 'folder': folder, 'state': state, 'size': 4200000000, 'added': 1},
+      ]));
+      await tester.runAsync(app.library.downloads.load);
+      Directory('$root/downloads/b').createSync(recursive: true);
+
       final key = GlobalKey();
       Future<void> shoot(String page) async {
         await tester.pump();
@@ -87,12 +101,26 @@ void main() {
         ),
       );
       await shoot('home');
+      expect(app.library.downloads.titles(), hasLength(1));
+      await tester.tap(find.byWidgetPredicate((w) => w is Pressable && w.label == 'Downloads'));
+      await shoot('downloads');
+      expect(find.text('3.9 GB'), findsOneWidget);
+      await tester.tap(find.byWidgetPredicate((w) => w is Pressable && w.label == 'Home'));
+      await tester.pump();
       for (final page in ['Movies', 'Series', 'Photos', 'Folders', 'Search', 'Settings']) {
         await tester.tap(find.byWidgetPredicate((w) => w is Pressable && w.label == page));
         await shoot(page.toLowerCase());
       }
       await tester.enterText(find.byType(TextField).first, r'\\mediabox\films');
       await shoot('settings_login');
+      nav.currentState!.push(MaterialPageRoute<void>(builder: (_) => const ChoiceDialog(
+        title: 'Download The Remarkably Long Name of a Film That Never Ends',
+        body: [Text('There is not enough space. Kodix leaves 500 MB free.')],
+        actions: [SizedBox(width: 160, height: 48), SizedBox(width: 120, height: 48)],
+      )));
+      await shoot('download_ask');
+      nav.currentState!.pop();
+      await tester.pump(const Duration(seconds: 1));
       for (final t in [film(0), series]) {
         nav.currentState!.push(MaterialPageRoute<void>(builder: (_) => DetailPage(t)));
         await shoot(t.isSeries ? 'detail_series' : 'detail_film');

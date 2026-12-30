@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../app.dart';
 import 'browse.dart';
 import 'catalogue_panel.dart';
+import 'downloads_page.dart';
 import 'folders.dart';
 import 'home.dart';
 import 'photos.dart';
@@ -28,11 +29,22 @@ class _ShellState extends State<Shell> {
     ('Photos', Icons.photo_outlined, Icons.photo),
     ('Folders', Icons.folder_outlined, Icons.folder),
   ];
-  static const _search = 5, _settings = 6;
+  static const _search = 5, _settings = 6, _downloads = 7;
   int _tab = 0;
 
   // Phones cut connections while the app is in the background.
-  final _life = AppLifecycleListener(onResume: () => library.catalogue.wake());
+  late final AppLifecycleListener _life;
+
+  @override
+  void initState() {
+    super.initState();
+    _life = AppLifecycleListener(
+      onResume: () {
+        library.catalogue.wake();
+        library.downloads.retryFailed();
+      },
+    );
+  }
 
   @override
   void dispose() {
@@ -55,6 +67,7 @@ class _ShellState extends State<Shell> {
     3 => const PhotosPage(),
     4 => const FoldersPage(),
     _search => const SearchPage(),
+    _downloads => const DownloadsPage(),
     _ => const SettingsPage(),
   };
 
@@ -79,7 +92,7 @@ class _ShellState extends State<Shell> {
                   index: _tab,
                   sizing: StackFit.expand,
                   children: [
-                    for (var i = 0; i <= _settings; i++)
+                    for (var i = 0; i <= _downloads; i++)
                       if (_seen.contains(i))
                         ExcludeFocus(
                           excluding: i != _tab,
@@ -165,6 +178,7 @@ class _ShellState extends State<Shell> {
                 child: Align(alignment: Alignment.centerRight, child: _Activity(() => _go(_settings))),
               ),
               const SizedBox(width: 12),
+              RoundButton(icon: Icons.download_for_offline_outlined, label: 'Downloads', onPressed: () => _go(_downloads)),
               RoundButton(icon: Icons.search, label: 'Search', onPressed: () => _go(_search)),
               RoundButton(icon: Icons.settings_outlined, label: 'Settings', onPressed: () => _go(_settings)),
             ],

@@ -58,6 +58,8 @@ Future<void> main() async {
   runApp(const KodixApp());
   // The saved library is already on screen; changes on the server slot in later.
   library.refresh();
+  // Carries on where the last run stopped.
+  library.downloads.start();
   if (library.autoUpdate) updater.check(quiet: true);
 }
 
