@@ -3,6 +3,8 @@
 A fast, artwork-led player for the films, series and photos on your own network folders.
 One app for Windows and for Android phones, tablets and TV boxes.
 
+**Website: [kodixmediacenter.pages.dev](https://kodixmediacenter.pages.dev/)**
+
 - Browses from a library kept on the device, so nothing waits for the server
 - Opens SMB shares with a user name and password, kept in Windows Credential Manager or the Android Keystore
 - Plays nearly everything, including RealVideo, using [mpv](https://mpv.io)
