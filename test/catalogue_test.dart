@@ -8,6 +8,7 @@ import 'package:kodix/data/library.dart';
 import 'package:kodix/data/models.dart';
 import 'package:kodix/data/shared_store.dart';
 import 'package:kodix/data/tmdb.dart';
+import 'package:kodix/ui/collections.dart';
 import 'package:kodix/net/files.dart';
 import 'package:kodix/ui/catalogue_panel.dart' show insideOf, sizeText, thousands;
 import 'package:path/path.dart' as p;
@@ -60,6 +61,10 @@ class FakeTmdb {
     if (u.path.contains('/season/')) return {'episodes': []};
     return {
       'id': 1,
+      if (u.path.contains('/movie/')) ...{
+        'belongs_to_collection': {'name': 'Iron Man Collection'},
+        'keywords': {'keywords': [{'id': 180547, 'name': 'marvel'}]},
+      },
       if (u.path.contains('/tv/')) 'name': 'TMDB name',
       'overview': overview,
       'poster_path': '/p.jpg',
@@ -215,6 +220,24 @@ void main() {
     await c.stop();
     await late;
     expect(c.running, isFalse);
+  });
+
+  test('movies are grouped, also those catalogued before', () async {
+    await add(['Iron Man (2008)/a.mkv', 'Iron Man 2 (2010)/b.mkv']);
+    final pc = await device('pc');
+    await pc.refresh();
+    expect(pc.titles.map((t) => t.collections), everyElement(['Marvel', 'Iron Man']));
+    final found = filmCollections(pc.movies);
+    expect(found.keys, ['Iron Man', 'Marvel']);
+    expect(found['Marvel']!.map((t) => t.year), [2008, 2010]);
+    // As saved by an earlier version: one question each, no pictures.
+    for (final t in pc.titles) {
+      t.collections = null;
+    }
+    final asked = tmdb.asked.length, pictures = tmdb.pictures;
+    await pc.refresh();
+    expect(pc.titles.map((t) => t.collections), everyElement(['Marvel', 'Iron Man']));
+    expect((tmdb.asked.length - asked, tmdb.pictures), (2, pictures));
   });
 
   test('start over replaces details here and on the source', () async {

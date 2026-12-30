@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:math';
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart' hide Title;
 
@@ -201,12 +202,14 @@ class RoundButton extends StatelessWidget {
     required this.onPressed,
     this.size = 44,
     this.focusNode,
+    this.autofocus = false,
   });
   final IconData icon;
   final String label;
   final VoidCallback onPressed;
   final double size;
   final FocusNode? focusNode;
+  final bool autofocus;
 
   @override
   Widget build(BuildContext context) => Tooltip(
@@ -215,6 +218,7 @@ class RoundButton extends StatelessWidget {
     child: Pressable(
       label: label,
       focusNode: focusNode,
+      autofocus: autofocus,
       radius: size / 2,
       onPressed: onPressed,
       builder: (context, lit) => AnimatedContainer(
@@ -644,4 +648,28 @@ class EmptyNote extends StatelessWidget {
       ),
     ),
   );
+}
+
+/// Shows where the remote is. Flutter takes keys that some boxes send as coming
+/// from an on-screen keyboard, and then draws no focus at all.
+void showRemoteFocus() {
+  final keys = {
+    LogicalKeyboardKey.arrowUp,
+    LogicalKeyboardKey.arrowDown,
+    LogicalKeyboardKey.arrowLeft,
+    LogicalKeyboardKey.arrowRight,
+    LogicalKeyboardKey.select,
+  };
+  HardwareKeyboard.instance.addHandler((event) {
+    if (keys.contains(event.logicalKey)) {
+      FocusManager.instance.highlightStrategy = FocusHighlightStrategy.alwaysTraditional;
+    }
+    return false;
+  });
+  // A finger takes over again.
+  GestureBinding.instance.pointerRouter.addGlobalRoute((event) {
+    if (event is PointerDownEvent && event.kind == PointerDeviceKind.touch) {
+      FocusManager.instance.highlightStrategy = FocusHighlightStrategy.automatic;
+    }
+  });
 }

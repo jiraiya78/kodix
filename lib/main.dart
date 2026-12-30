@@ -16,6 +16,7 @@ import 'net/smb_login.dart';
 import 'net/stream_server.dart';
 import 'ui/shell.dart';
 import 'ui/theme.dart';
+import 'ui/widgets.dart';
 import 'ui/window_frame.dart';
 
 Future<void> main() async {
@@ -53,6 +54,7 @@ Future<void> main() async {
       await windowManager.focus();
     });
   }
+  if (Platform.isAndroid) showRemoteFocus();
   runApp(const KodixApp());
   // The saved library is already on screen; changes on the server slot in later.
   library.refresh();

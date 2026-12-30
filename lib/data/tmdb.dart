@@ -92,6 +92,9 @@ class Tmdb {
     return best['id'] as int;
   }
 
+  /// Asks only for what a movie belongs to, for one catalogued before that was kept.
+  Future<List<String>> collections(int id) async => _collections(await _get('/movie/$id', {'append_to_response': 'keywords'}));
+
   /// Finds "One Piece - 300" in a show that TMDB splits into seasons.
   Future<Map<dynamic, dynamic>?> _running(int id, Map<String, dynamic> show, int number, Map<int, List<Map<dynamic, dynamic>>> known) async {
     // Episode 0 is a prologue or special; it has no place in a running count.
@@ -131,7 +134,7 @@ class Tmdb {
     if (part) id = await _search(name.split(' - ').first.trim(), null, series: true, exact: true);
     if (id == null) return null;
     final d = await _get('/${t.isSeries ? 'tv' : 'movie'}/$id', {
-      'append_to_response': 'credits,images,${t.isSeries ? 'content_ratings' : 'release_dates'}',
+      'append_to_response': 'credits,images,${t.isSeries ? 'content_ratings' : 'release_dates,keywords'}',
       'include_image_language': 'en,null',
     });
     if (d.isEmpty) return null;
@@ -151,6 +154,7 @@ class Tmdb {
       ..genres = [for (final g in d['genres'] as List? ?? const []) (g as Map)['name'] as String]
       ..cast = [for (final c in ((d['credits'] as Map?)?['cast'] as List? ?? const []).take(8)) (c as Map)['name'] as String]
       ..certification = _certification(d) ?? t.certification;
+    if (!t.isSeries) t.collections = _collections(d);
 
     final stills = <VideoItem, String>{};
     if (t.isSeries && !part) {
@@ -189,6 +193,18 @@ class Tmdb {
       stills: stills,
     );
   }
+}
+
+/// TMDB's keyword for the films of the Marvel Cinematic Universe, which are many collections.
+const _marvel = 180547;
+
+List<String> _collections(Map<String, dynamic> d) {
+  final own = (d['belongs_to_collection'] as Map?)?['name'] as String?;
+  final keywords = (d['keywords'] as Map?)?['keywords'] as List? ?? const [];
+  return [
+    if (keywords.any((k) => (k as Map)['id'] == _marvel)) 'Marvel',
+    if (own != null) own.replaceFirst(RegExp(r' Collection$'), ''),
+  ];
 }
 
 int? _positive(Object? v) => v is int && v > 0 ? v : null;

@@ -249,7 +249,9 @@ class Catalogue {
 
   Future<void> _collect() async {
     // Newest first: that is what the home screen shows.
-    final todo = lib.titles.where((t) => !t.looked || t.redo || (t.poster == null && t.extras.poster != null)).toList()..sort((a, b) => b.added.compareTo(a.added));
+    bool unsorted(Title t) => !t.isSeries && t.tmdbId != null && t.collections == null && lib.tmdbKey.isNotEmpty;
+    final todo = lib.titles.where((t) => !t.looked || t.redo || (t.poster == null && t.extras.poster != null) || unsorted(t)).toList()
+      ..sort((a, b) => b.added.compareTo(a.added));
     if (todo.isEmpty) return;
     _begin(Stage.details, todo.length);
     final useTmdb = lib.tmdbKey.isNotEmpty && lib.keyStatus != KeyStatus.rejected;
@@ -297,6 +299,14 @@ class Catalogue {
   }
 
   Future<void> _title(Title t) async {
+    // Complete but for its collections: one small question, and nothing else changes.
+    if (t.looked && !t.redo && !t.isSeries && t.collections == null && (t.poster != null || t.extras.poster == null)) {
+      if ((_api, t.tmdbId) case (final api?, final id?)) {
+        t.collections = await api.collections(id);
+        t.unsaved = true;
+      }
+      return;
+    }
     // Pictures in here are right already and need no replacement.
     final have = {
       if (!t.redo) ...{

@@ -109,6 +109,9 @@ class Title {
   String? overview, tagline, certification;
   List<String> genres = [];
   List<String> cast = [];
+
+  /// Film series and universes this movie belongs to; null until TMDB was asked.
+  List<String>? collections;
   double? rating;
   int? runtime;
   int? tmdbId;
@@ -144,6 +147,7 @@ class Title {
     certification = o.certification;
     genres = o.genres;
     cast = o.cast;
+    collections = o.collections;
     rating = o.rating;
     runtime = o.runtime;
     tmdbId = o.tmdbId;
@@ -185,6 +189,7 @@ class Title {
     'cert': certification,
     'genres': genres,
     'cast': cast,
+    'sets': collections,
     'rating': rating,
     'runtime': runtime,
     'tmdb': tmdbId,
@@ -212,6 +217,7 @@ class Title {
         ..certification = j['cert'] as String?
         ..genres = (j['genres'] as List).cast<String>()
         ..cast = (j['cast'] as List).cast<String>()
+        ..collections = (j['sets'] as List?)?.cast<String>()
         ..rating = (j['rating'] as num?)?.toDouble()
         ..runtime = j['runtime'] as int?
         ..tmdbId = j['tmdb'] as int?

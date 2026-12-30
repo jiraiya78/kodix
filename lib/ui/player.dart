@@ -102,7 +102,11 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
             setState(() => _error = _realVideo);
             return;
           }
-          if (mounted && !_started && e.toLowerCase().contains('open')) setState(() => _error = e);
+          // A video chip that won't open is no failure: the engine tries the next decoder.
+          // Only a film of which nothing could be read is.
+          final text = e.toLowerCase();
+          final unread = !_started && _player.state.duration == Duration.zero;
+          if (mounted && unread && text.contains('open') && !text.contains('codec')) setState(() => _error = e);
         }),
       );
     _save = Timer.periodic(const Duration(seconds: 5), (_) => _remember());
@@ -159,7 +163,15 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
       if (!mounted) return;
       if (before >= 0) bad = late - before > 6 ? bad + 1 : 0;
       before = late;
-      if (bad < 2 || library.picture != PictureQuality.automatic || _quality == PictureQuality.fast) return;
+      if (bad < 2) return;
+      // On a small box the full loudness filter is the usual reason, so it gives way first.
+      if (Platform.isAndroid && library.lightSound == null && library.sound != SoundBoost.original) {
+        debugPrint('Lighter loudness filter: $late frames dropped');
+        bad = 0;
+        _setLightSound(true);
+        return;
+      }
+      if (library.picture != PictureQuality.automatic || _quality == PictureQuality.fast) return;
       debugPrint('Picture quality lowered: $late frames dropped');
       bad = 0;
       _tooHeavy = true;
@@ -250,7 +262,7 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
     } else {
       await native.setProperty('sub-font', 'Segoe UI Semibold');
     }
-    await applySound(native, library.sound);
+    await applySound(native, library.sound, light: library.lightSound ?? false);
     // The video output sets its own choice first; ours has to come after it.
     await _video.platform.future;
     await _chooseDecoder();
@@ -272,6 +284,8 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
       setState(() => _error ??= 'The file did not answer in time.');
       return;
     }
+    // The file did open, whatever was said on the way.
+    if (_error != null && _error != _realVideo) setState(() => _error = null);
     final opened = timer.elapsedMilliseconds;
     await _firstPicture();
     if (session != _session || !mounted || _error == _realVideo) return;
@@ -279,6 +293,8 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
     if (session != _session || !mounted) return;
     debugPrint('Play: file open after $opened ms, first frame after ${timer.elapsedMilliseconds} ms');
     setState(() => _started = true);
+    // Counted again from here: a slow start outlasts the first count.
+    _wake();
     await _loadSubtitles(item, session);
     final next = _next;
     if (next != null) unawaited(streams.prefetch(next.path));
@@ -331,9 +347,14 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
     }
   }
 
+  void _setLightSound(bool on) {
+    setState(() => library.setLightSound(on));
+    applySound(_player.platform! as NativePlayer, library.sound, playing: _started, light: on);
+  }
+
   void _setSound(SoundBoost b) {
     setState(() => library.setSound(b));
-    applySound(_player.platform! as NativePlayer, b, playing: _started);
+    applySound(_player.platform! as NativePlayer, b, playing: _started, light: library.lightSound ?? false);
   }
 
   Future<void> _loadSubtitles(VideoItem item, int session) async {
@@ -635,7 +656,7 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
       action: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          PillButton(label: 'Try again', primary: true, onPressed: () => _open(_item)),
+          PillButton(label: 'Try again', primary: true, autofocus: true, onPressed: () => _open(_item)),
           const SizedBox(width: 12),
           PillButton(label: 'Back', onPressed: _leave),
         ],
@@ -885,6 +906,12 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
               const Text('Loudness', style: Type.row),
               const SizedBox(height: 8),
               for (final b in SoundBoost.values) _TrackRow(b.label, library.sound == b, () => _setSound(b)),
+              if (Platform.isAndroid && library.sound != SoundBoost.original)
+                _TrackRow(
+                  'Lighter filter, for a stuttering picture',
+                  library.lightSound ?? false,
+                  () => _setLightSound(!(library.lightSound ?? false)),
+                ),
               const SizedBox(height: 26),
               const Text('Picture quality', style: Type.row),
               const SizedBox(height: 8),

@@ -59,8 +59,8 @@ void main() {
 
     /// Plays into a file and returns the samples of the left speaker.
     /// [then] switches the boost once playback runs, as the player's menu does.
-    Future<List<double>> render(String file, SoundBoost boost, {SoundBoost? then, bool stereo = false}) async {
-      final out = File('$file.${boost.name}${then?.name ?? ''}$stereo.raw');
+    Future<List<double>> render(String file, SoundBoost boost, {SoundBoost? then, bool stereo = false, bool light = false}) async {
+      final out = File('$file.${boost.name}${then?.name ?? ''}$stereo$light.raw');
       final player = Player();
       final native = player.platform! as NativePlayer;
       final settings = {
@@ -70,7 +70,7 @@ void main() {
         'audio-channels': 'stereo',
         'audio-format': 'float',
         'audio-samplerate': '$_rate',
-        ...boost.engine(stereo: stereo),
+        ...boost.engine(stereo: stereo, light: light),
       };
       for (final MapEntry(:key, :value) in settings.entries) {
         await native.setProperty(key, value);
@@ -79,7 +79,7 @@ void main() {
       await player.open(Media(file), play: then == null);
       if (then != null) {
         await Future<void>.delayed(const Duration(milliseconds: 500));
-        await applySound(native, then, playing: true, stereo: stereo);
+        await applySound(native, then, playing: true, stereo: stereo, light: light);
         await player.play();
       }
       await end;
@@ -101,14 +101,14 @@ void main() {
 
     double loudness(List<double> s) => db(level(s, 1000, from: _rate * 7), 1);
     // The way of Windows and the way of Android, both on this engine.
-    for (final stereo in [false, true]) {
+    for (final (stereo, light) in [(false, false), (true, false), (true, true)]) {
       final heard = <SoundBoost, List<double>>{};
       for (final b in SoundBoost.values) {
-        final sounds = await Future.wait([for (final f in films) render(f, b, stereo: stereo)]);
+        final sounds = await Future.wait([for (final f in films) render(f, b, stereo: stereo, light: light)]);
         heard[b] = [for (final s in sounds) loudness(s)];
         final peaks = [for (final s in sounds) s.reduce(max)];
         // ignore: avoid_print
-        print('${stereo ? 'Android' : 'Windows'} ${b.label}: ${heard[b]!.map((x) => x.toStringAsFixed(1)).toList()} dB, peaks ${peaks.map((x) => x.toStringAsFixed(2)).toList()}');
+        print('${stereo ? 'Android' : 'Windows'}${light ? ' light' : ''} ${b.label}: ${heard[b]!.map((x) => x.toStringAsFixed(1)).toList()} dB, peaks ${peaks.map((x) => x.toStringAsFixed(2)).toList()}');
         if (stereo && b != SoundBoost.original) expect(peaks, everyElement(lessThan(1)), reason: 'nothing catches peaks on Android');
       }
       final [plain, even, louder] = [for (final b in SoundBoost.values) heard[b]!];
@@ -118,7 +118,7 @@ void main() {
       expect(louder[0] - even[0], closeTo(4, 1));
       expect(even[1], lessThan(plain[1] - 5), reason: 'loud films come down');
       if (stereo) expect(even[2] - even[0], closeTo(0, 1.5), reason: 'surround films too');
-      final turnedOn = await render(films[1], SoundBoost.original, then: SoundBoost.louder, stereo: stereo);
+      final turnedOn = await render(films[1], SoundBoost.original, then: SoundBoost.louder, stereo: stereo, light: light);
       expect(loudness(turnedOn), closeTo(even[1], 1.5), reason: 'switched during playback');
     }
   }, skip: !_engine.existsSync(), timeout: const Timeout(Duration(seconds: 90)));

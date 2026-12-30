@@ -104,6 +104,7 @@ Map<String, dynamic> recordOf(Title t) => {
   'cert': t.certification,
   'genres': t.genres,
   'cast': t.cast,
+  'sets': t.collections,
   'rating': t.rating,
   'runtime': t.runtime,
   'tmdb': t.tmdbId,
@@ -126,6 +127,7 @@ Map<String, dynamic> recordOf(Title t) => {
   final rating = (r['rating'] as num?)?.toDouble(), runtime = r['runtime'] as int?;
   final tmdb = r['tmdb'] as int?, remote = r['backdropRemote'] as String?, tint = r['tint'] as int?;
   final art = {...(r['art'] as List).cast<String>()};
+  final sets = (r['sets'] as List?)?.cast<String>().toList();
   final known = {
     for (final MapEntry(:key, :value) in (r['episodes'] as Map<String, dynamic>).entries)
       key: (
@@ -143,6 +145,7 @@ Map<String, dynamic> recordOf(Title t) => {
     ..certification = cert ?? t.certification
     ..genres = genres.isEmpty ? t.genres : genres
     ..cast = cast.isEmpty ? t.cast : cast
+    ..collections = sets ?? t.collections
     ..rating = rating ?? t.rating
     ..runtime = runtime ?? t.runtime
     ..tmdbId = tmdb ?? t.tmdbId

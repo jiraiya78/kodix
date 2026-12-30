@@ -42,6 +42,9 @@ class Library extends ChangeNotifier {
   KeyStatus keyStatus = KeyStatus.none;
   String subtitleLanguage = 'English';
   SoundBoost sound = SoundBoost.louder;
+
+  /// The light loudness filter: null until the device turned out too slow or somebody chose.
+  bool? lightSound;
   PictureQuality picture = PictureQuality.automatic;
 
   /// Android: the screen takes over the film's frame rate.
@@ -79,6 +82,7 @@ class Library extends ChangeNotifier {
       matchScreen = s['matchScreen'] as bool? ?? matchScreen;
       autoUpdate = s['autoUpdate'] as bool? ?? autoUpdate;
       sound = SoundBoost.values.asNameMap()[s['sound']] ?? sound;
+      lightSound = s['lightSound'] as bool?;
       subtitleLanguage = s['subtitleLanguage'] as String? ?? subtitleLanguage;
     }
     keyStatus = tmdbKey.isEmpty ? KeyStatus.none : KeyStatus.unchecked;
@@ -130,6 +134,7 @@ class Library extends ChangeNotifier {
     'autoUpdate': autoUpdate,
     'subtitleLanguage': subtitleLanguage,
     'sound': sound.name,
+    'lightSound': lightSound,
     'picture': picture.name,
     'matchScreen': matchScreen,
   });
@@ -208,6 +213,12 @@ class Library extends ChangeNotifier {
 
   void setSound(SoundBoost v) {
     sound = v;
+    notifyListeners();
+    _saveState();
+  }
+
+  void setLightSound(bool v) {
+    lightSound = v;
     notifyListeners();
     _saveState();
   }

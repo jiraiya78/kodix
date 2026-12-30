@@ -4,6 +4,7 @@ import '../app.dart';
 import '../data/models.dart';
 import '../data/name_parser.dart';
 import 'cards.dart';
+import 'collections.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
@@ -48,6 +49,7 @@ class _BrowsePageState extends State<BrowsePage> {
           _Sort.rating => (a, b) => (b.rating ?? 0).compareTo(a.rating ?? 0),
         });
       final noun = widget.series ? 'series' : 'movies';
+      final collections = widget.series ? filmCollections(library.movies) : const <String, List<Title>>{};
       return RemoteScroll(builder: (scroll) => CustomScrollView(controller: scroll, 
         slivers: [
           SliverPadding(
@@ -85,7 +87,12 @@ class _BrowsePageState extends State<BrowsePage> {
               ),
             ),
           ),
-          if (list.isEmpty)
+          if (collections.isNotEmpty)
+            SliverPadding(
+              padding: const EdgeInsets.only(bottom: 24),
+              sliver: SliverToBoxAdapter(child: CollectionShelf(collections)),
+            ),
+          if (list.isEmpty && collections.isEmpty)
             SliverFillRemaining(
               hasScrollBody: false,
               child: EmptyNote('No $noun yet', 'Add a folder with $noun in Settings and they show up here.'),
