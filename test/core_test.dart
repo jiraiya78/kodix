@@ -217,6 +217,12 @@ void main() {
     expect(f('smb://nas/Film.mkv', asked: true), isTrue);
   });
 
+  test('only the Mi Box jumps to whole pictures', () {
+    expect(jumpsToWholePictures('MIBOX4\n'), isTrue);
+    expect(jumpsToWholePictures('AQUOS TV\n'), isFalse);
+    expect(jumpsToWholePictures(''), isFalse);
+  });
+
   test('Android share paths', () {
     String clean(String s) => cleanSourcePath(s, windows: false);
     for (final typed in [r'\\mediabox\all Films 2\', 'smb://user@mediabox/all Films 2', 'mediabox/all Films 2/', '//mediabox//all Films 2']) {

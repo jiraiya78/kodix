@@ -9,3 +9,7 @@ const _old = {'.avi', '.divx', '.wmv', '.flv', '.vob', '.mpg', '.mpeg', '.rmvb',
 /// without an error. Their pictures are small, so the processor manages easily.
 bool processorDecodes(String path, {required bool android, required bool asked}) =>
     asked || (android && _old.contains(p.extension(path).toLowerCase()));
+
+/// Devices too slow to decode their way to an exact spot after a jump.
+/// The Xiaomi Mi Box S calls itself MIBOX4.
+bool jumpsToWholePictures(String model) => model.trim().startsWith('MIBOX');

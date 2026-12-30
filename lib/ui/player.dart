@@ -24,6 +24,23 @@ import 'window_frame.dart';
 Future<void> play(BuildContext context, Title title, VideoItem item, {bool fromStart = false}) =>
     Navigator.push(context, fadeRoute<void>(PlayerPage(title: title, item: item, fromStart: fromStart)));
 
+/// Jumps to [to]; [step] is given for a jump by so many seconds from here.
+///
+/// The engine is set to land on the exact picture, which means decoding everything
+/// since the last whole one: seconds of waiting on a Mi Box. It lands on a whole
+/// picture instead, and every other device stays exact. A step aims 5 s short
+/// and takes the next one that way, so that with whole pictures 10 s apart
+/// "10 seconds" is 5 to 15, not 10 to 20.
+Future<void> _jump(Player player, Duration to, {int? step}) => _wholePictures
+    ? (player.platform! as NativePlayer).command([
+        'seek',
+        '${step == null ? to.inMilliseconds / 1000 : step - 5 * step.sign}',
+        '${step == null ? 'absolute' : 'relative'}+keyframes',
+      ])
+    : player.seek(to);
+
+var _wholePictures = false;
+
 const _realVideo = 'It uses a kind of RealVideo that Kodix can\'t show.';
 
 class PlayerPage extends StatefulWidget {
@@ -248,6 +265,11 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
     // Two seconds back, so a resumed scene makes sense.
     final start = !fromStart && (w?.resumable ?? false) ? Duration(seconds: max(0, w!.position - 2)) : Duration.zero;
     final native = _player.platform! as NativePlayer;
+    if (Platform.isAndroid) {
+      final model = await Process.run('getprop', ['ro.product.model']);
+      _wholePictures = jumpsToWholePictures('${model.stdout}');
+      debugPrint('Jumps: ${_wholePictures ? 'to whole pictures' : 'exact'}');
+    }
     await native.setProperty('sub-delay', '0');
     await native.setProperty('cache-pause-initial', 'no');
     // Our reader rides out WiFi drops for 45 s; the engine must not give up first.
@@ -442,7 +464,7 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
     var to = s.position + Duration(seconds: seconds);
     if (to < Duration.zero) to = Duration.zero;
     if (to > s.duration) to = s.duration;
-    _player.seek(to);
+    _jump(_player, to, step: seconds);
     _wake();
   }
 
@@ -1031,7 +1053,7 @@ class _ScrubberState extends State<_Scrubber> {
   void _commit() {
     final f = _drag;
     if (f == null) return;
-    widget.player.seek(widget.player.state.duration * f);
+    _jump(widget.player, widget.player.state.duration * f);
     // Holds the handle in place until the engine reports the new position.
     _settle?.cancel();
     _settle = Timer(const Duration(milliseconds: 500), () => mounted ? setState(() => _drag = null) : null);
