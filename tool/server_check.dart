@@ -6,11 +6,13 @@ import 'dart:io';
 import 'package:kodix/data/models.dart';
 import 'package:kodix/data/scanner.dart';
 import 'package:kodix/net/parallel_reader.dart';
+import 'package:kodix/net/smb_login.dart';
 
 const mb = 1 << 20;
 
 Future<void> main(List<String> args) async {
   final kind = args.length > 1 ? SourceKind.values.byName(args[1]) : SourceKind.movies;
+  await SmbLogin.connectSaved([args[0]]);
   var w = Stopwatch()..start();
   final r = (await scan([MediaSource(args[0], kind)], (_, _) {}))!;
   final items = [for (final t in r.titles) ...t.items];
