@@ -3,6 +3,9 @@ import 'dart:math';
 import 'dart:typed_data';
 
 import 'random_reader.dart';
+import 'webdav.dart';
+
+export 'webdav.dart' show isWebUrl;
 
 typedef Listing = ({List<String> folders, List<String> files});
 typedef FileFacts = ({DateTime modified, int size});
@@ -30,6 +33,10 @@ abstract class ShareAccess {
   /// The shared folders of [server].
   Future<List<String>> shareNames(String server, String? user, String? password);
   Future<void> forget(String server);
+
+  /// Sign-ins for web folders, which Dart reads itself.
+  Future<(String, String)?> webLogin(String name);
+  Future<bool> saveWebLogin(String name, String user, String password);
 }
 
 /// Set once per isolate on Android; null on Windows, which opens shares itself.
@@ -37,10 +44,17 @@ ShareAccess? shares;
 
 bool isShareUrl(String path) => path.startsWith('smb://');
 
-Future<RandomReader> openReader(String path) => isShareUrl(path) ? shares!.open(path) : FileReader.open(path);
+/// Reached by address rather than through the system's own files.
+bool isRemoteUrl(String path) => isShareUrl(path) || isWebUrl(path);
+
+Future<RandomReader> openReader(String path) {
+  if (isWebUrl(path)) return webOpen(path);
+  return isShareUrl(path) ? shares!.open(path) : FileReader.open(path);
+}
 
 /// Names and types come with the listing itself; nothing is asked per file.
 Future<Listing> listFolder(String path) async {
+  if (isWebUrl(path)) return webList(path);
   if (isShareUrl(path)) return shares!.list(path);
   final folders = <String>[], files = <String>[];
   await for (final e in Directory(path).list(followLinks: false).timeout(const Duration(seconds: 30))) {
@@ -54,8 +68,8 @@ Future<Listing> listFolder(String path) async {
 }
 
 Future<Uint8List> readWhole(String path) async {
-  if (!isShareUrl(path)) return File(path).readAsBytes();
-  final r = await shares!.open(path);
+  if (!isRemoteUrl(path)) return File(path).readAsBytes();
+  final r = await openReader(path);
   try {
     final size = await r.length();
     final out = Uint8List(size);
@@ -71,10 +85,16 @@ Future<Uint8List> readWhole(String path) async {
 }
 
 Future<FileFacts> factsOf(String path) async {
+  if (isWebUrl(path)) return webFacts(path);
   if (isShareUrl(path)) return shares!.facts(path);
   final s = await File(path).stat();
   if (s.type == FileSystemEntityType.notFound) throw FileSystemException('Not found', path);
   return (modified: s.modified, size: s.size);
+}
+
+/// Web folders are never written to; reads as "not allowed".
+void _notOnTheWeb(String path) {
+  if (isWebUrl(path)) throw FileSystemException('Web folders are read only', path, const OSError('', 5));
 }
 
 /// Films must never be touched, whatever goes wrong elsewhere.
@@ -84,6 +104,7 @@ void _onlyInStore(String path) {
 
 Future<void> makeFolder(String path) async {
   _onlyInStore(path);
+  _notOnTheWeb(path);
   if (isShareUrl(path)) return shares!.makeFolder(path);
   try {
     await Directory(path).create();
@@ -99,6 +120,7 @@ var _writes = 0;
 
 Future<void> writeWhole(String path, Uint8List bytes) async {
   _onlyInStore(path);
+  _notOnTheWeb(path);
   if (isShareUrl(path)) return shares!.write(path, bytes);
   final tmp = File('$path.$_device${_writes++}.tmp');
   try {

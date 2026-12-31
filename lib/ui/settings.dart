@@ -71,12 +71,14 @@ class _SettingsPageState extends State<SettingsPage> {
     final user = _user.text.trim(), password = _password.text;
     String? problem;
     if (user.isNotEmpty) {
-      problem = smbProblem(await SmbLogin.connect(path, user, password));
+      problem = _reason(path, await SmbLogin.connect(path, user, password));
     } else {
       await SmbLogin.connectSaved([path]);
       final code = await SmbLogin.connect(path);
       if (const [5, 86, 1326, 1327].contains(code)) {
         problem = 'This folder needs a user name and password. Fill them in and choose Add again.';
+      } else if (isWebUrl(path)) {
+        problem = _reason(path, code);
       }
     }
     try {
@@ -104,6 +106,18 @@ class _SettingsPageState extends State<SettingsPage> {
     _path.clear();
     unawaited(library.addSource(MediaSource(path, _kind)));
   }
+
+  /// What went wrong, in words that fit the kind of folder.
+  String? _reason(String path, int code) => !isWebUrl(path)
+      ? smbProblem(code)
+      : switch (code) {
+          0 => null,
+          1326 => 'The user name or password is wrong.',
+          5 || 67 => 'That address does not offer files over WebDAV.',
+          2 => 'The server has no folder with that name.',
+          53 => 'The server did not answer. Check the address and your connection.',
+          _ => 'Could not connect (error $code).',
+        };
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
@@ -289,7 +303,7 @@ class _SettingsPageState extends State<SettingsPage> {
     const SizedBox(height: 12),
     Align(alignment: Alignment.centerLeft, child: PillButton(label: 'Find on the network', icon: Icons.search, primary: true, onPressed: _find)),
     const SizedBox(height: 10),
-    const Text('Or type the address:', style: Type.small),
+    const Text('Or type the address, or a web folder (https://...):', style: Type.small),
     const SizedBox(height: 10),
     _line([
       FieldKeys(
@@ -328,6 +342,13 @@ class _SettingsPageState extends State<SettingsPage> {
         ),
         _addButton(),
       ]),
+      if (cleanSourcePath(_path.text).startsWith('http://')) ...[
+        const SizedBox(height: 8),
+        Text(
+          'With http, the password and your films travel unprotected. Use https outside your home.',
+          style: Type.small.copyWith(color: warning),
+        ),
+      ],
       const SizedBox(height: 8),
       Text(switch (SmbLogin.savedUser(cleanSourcePath(_path.text))) {
         final user? => 'Signed in as $user. Leave these empty to keep using that.',

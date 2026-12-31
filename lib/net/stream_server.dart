@@ -111,11 +111,11 @@ var _stores = 0;
 /// The disk holds more, but only for shares; local files need no help.
 ParallelReader _reader(String path, String? folder, int diskBytes) {
   const block = 1 << 19;
-  final remote = isShareUrl(path) || path.startsWith(r'\\');
+  final remote = isRemoteUrl(path) || path.startsWith(r'\\');
   final disk = folder == null || !remote ? null : DiskStore(File(p.join(folder, '${_stores++}.part')), block, diskBytes ~/ block);
   return Platform.isAndroid
       ? ParallelReader(path, open: openReader, readAhead: 96, maxBlocks: 160, disk: disk)
-      : ParallelReader(path, readAhead: 128, maxBlocks: 256, disk: disk);
+      : ParallelReader(path, open: openReader, readAhead: 128, maxBlocks: 256, disk: disk);
 }
 
 Future<void> _handle(HttpRequest req, String token, ParallelReader Function(String) reader) async {

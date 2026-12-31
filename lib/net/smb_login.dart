@@ -7,6 +7,7 @@ import 'dart:typed_data';
 import 'package:ffi/ffi.dart';
 
 import 'files.dart';
+import 'webdav.dart';
 
 /// Signs in to password-protected shares.
 ///
@@ -22,8 +23,15 @@ class SmbLogin {
 
   static final _fresh = <String, DateTime>{};
 
-  /// "server" from \\server\share\folder, or null for local paths.
-  static String? serverOf(String path) => _parts(path)?.first.split(':').first.toLowerCase();
+  /// "server" from \\server\share\folder, or null for local paths. Web
+  /// folders have their own name, so a share and a web folder on one computer
+  /// keep separate passwords.
+  static String? serverOf(String path) =>
+      isWebUrl(path) ? webLoginName(path) : _parts(path)?.first.split(':').first.toLowerCase();
+
+  /// The saved sign-in for a web folder.
+  static Future<(String, String)?> webLogin(String name) async =>
+      Platform.isWindows ? _read(name) : await shares?.webLogin(name);
 
   static List<String>? _parts(String path) {
     final url = isShareUrl(path);
@@ -44,6 +52,7 @@ class SmbLogin {
   /// server as a web folder (WebDAV, port 80). A server that ignores that port
   /// costs 21 seconds before file sharing gets its turn.
   static Future<int> connect(String path, [String? user, String? password]) async {
+    if (isWebUrl(path)) return webConnect(path, user, password);
     if (isShareUrl(path)) return shares!.connect(path, user, password);
     final p = _parts(path);
     if (p == null || !Platform.isWindows) return 0;
@@ -69,14 +78,18 @@ class SmbLogin {
   }
 
   static Future<bool> save(String path, String user, String password) async {
+    forgetWebLogins();
     if (Platform.isWindows) return _write(serverOf(path)!, user, password);
-    final ok = await shares!.save(path, user, password);
+    final ok = isWebUrl(path)
+        ? await shares!.saveWebLogin(webLoginName(path), user, password)
+        : await shares!.save(path, user, password);
     await load();
     return ok;
   }
 
   static void forget(String server) {
     _users.remove(server);
+    forgetWebLogins();
     shares?.forget(server).ignore();
     if (!Platform.isWindows) return;
     final target = _target(server).toNativeUtf16();

@@ -40,6 +40,12 @@ class LoginStore(context: Context) {
         return store("$server/$share", login) && (!usualToo || store(server, login))
     }
 
+    /** Web folders have one sign-in per server, under a name of their own ("web:host"). */
+    @Synchronized
+    fun saveWebLogin(name: String, login: Login): Boolean = store(name, login)
+
+    fun webLogin(name: String): Login? = read(name)
+
     fun loginFor(server: String, share: String): Login? = read("$server/$share") ?: read(server)
 
     private fun store(name: String, login: Login): Boolean = try {

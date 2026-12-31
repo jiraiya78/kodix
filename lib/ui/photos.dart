@@ -207,7 +207,7 @@ class _AlbumPage extends StatelessWidget {
   );
 }
 
-ImageProvider _photo(String path) => isShareUrl(path) ? _ShareImage(path) : FileImage(File(path));
+ImageProvider _photo(String path) => isRemoteUrl(path) ? _ShareImage(path) : FileImage(File(path));
 
 class _ShareImage extends ImageProvider<_ShareImage> {
   const _ShareImage(this.path);

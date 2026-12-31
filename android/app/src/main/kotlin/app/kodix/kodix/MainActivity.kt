@@ -124,6 +124,8 @@ class MainActivity : FlutterActivity() {
             "open" -> shares.open(path).let { listOf(it.first, it.second) }
             "close" -> shares.close(call.argument<Int>("id")!!).let { null }
             "save" -> SmbPath.parse(path).let { logins.save(it.server, it.share, login!!) }.also { shares.loginsChanged() }
+            "webLogin" -> logins.webLogin(call.argument<String>("server")!!)?.let { listOf(it.user, it.password) }
+            "saveWebLogin" -> logins.saveWebLogin(call.argument<String>("server")!!, login!!)
             "shares" -> shares.shareNames(call.argument<String>("server")!!, login)
             "users" -> logins.users()
             "forget" -> call.argument<String>("server")!!.let {

@@ -78,6 +78,16 @@ class SmbChannel implements ShareAccess {
   Future<void> forget(String server) => _ask<Object?>('forget', {'server': server});
 
   @override
+  Future<(String, String)?> webLogin(String name) async {
+    final r = await _ask<List<Object?>?>('webLogin', {'server': name});
+    return r == null ? null : (r[0]! as String, r[1]! as String);
+  }
+
+  @override
+  Future<bool> saveWebLogin(String name, String user, String password) =>
+      _ask<bool>('saveWebLogin', {'server': name, 'user': user, 'password': password});
+
+  @override
   Future<RandomReader> open(String path) async {
     final r = await _ask<List<Object?>>('open', {'path': path});
     return _ShareReader(r[0]! as int, r[1]! as int);

@@ -7,6 +7,7 @@ One app for Windows and for Android phones, tablets and TV boxes.
 
 - Browses from a library kept on the device, so nothing waits for the server
 - Opens SMB shares with a user name and password, kept in Windows Credential Manager or the Android Keystore
+- Opens web folders over WebDAV (`https://…`) with a user name and password, for watching away from home from your own server; read only
 - Plays nearly everything, including RealVideo, using [mpv](https://mpv.io)
 - Brings all films to the same loudness
 - Downloads films and episodes to watch away from home, after showing the space they need
