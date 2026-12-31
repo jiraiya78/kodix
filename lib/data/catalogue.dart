@@ -69,7 +69,7 @@ class Catalogue {
   /// Checks the folders and finishes whatever is missing.
   Future<void> refresh() {
     _retry?.cancel();
-    if (lib.sources.isEmpty) return Future.value();
+    if (lib.enabledSources.isEmpty) return Future.value();
     if (_run case final run?) {
       // Folders are looked at again as soon as the titles in hand are done.
       _again = true;
@@ -126,7 +126,7 @@ class Catalogue {
 
   /// After the app was in the background, where phones cut its connections.
   void wake() {
-    if (running || stopped || lib.sources.isEmpty) return;
+    if (running || stopped || lib.enabledSources.isEmpty) return;
     final old = finished == null || DateTime.now().difference(finished!) > const Duration(minutes: 30);
     if (old || failed.isNotEmpty || problem != null) refresh();
   }
@@ -207,11 +207,11 @@ class Catalogue {
   Future<void> _listFolders() async {
     files = folders = 0;
     _begin(Stage.folders, 0);
-    await SmbLogin.connectSaved([for (final s in lib.sources) s.path]);
+    await SmbLogin.connectSaved([for (final s in lib.enabledSources) s.path]);
     await _gate();
     final scan = _scan = ScanControl();
     final r = await scanSources(
-      lib.sources,
+      lib.enabledSources,
       (f, d) {
         files = f;
         folders = d;
@@ -240,7 +240,7 @@ class Catalogue {
     });
     await lib.saveLibrary();
 
-    final wanted = {for (final s in lib.sources) if (s.kind != SourceKind.photos && !lib.offline.contains(s.path)) s.path};
+    final wanted = {for (final s in lib.enabledSources) if (s.kind != SourceKind.photos && !lib.offline.contains(s.path)) s.path};
     _stores.removeWhere((k, _) => !wanted.contains(k));
     await _each(wanted, 4, (path) => (_stores[path] ??= SharedStore(path)).open());
   }

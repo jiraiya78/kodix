@@ -17,7 +17,7 @@ class FoldersPage extends StatelessWidget {
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: library,
     builder: (context, _) {
-      final sources = library.sources.where((s) => s.kind != SourceKind.photos).toList();
+      final sources = library.enabledSources.where((s) => s.kind != SourceKind.photos).toList();
       // With a single source there is nothing to choose.
       if (sources.length == 1) return _FolderList(path: sources.single.path, heading: 'Folders', note: sources.single.path);
       return _FolderList(heading: 'Folders', sources: sources);

@@ -145,6 +145,13 @@ class _HomePageState extends State<HomePage> {
         action: PillButton(label: 'Add a folder', icon: Icons.add, primary: true, autofocus: true, onPressed: widget.onOpenSettings),
       );
     }
+    if (library.enabledSources.isEmpty) {
+      return EmptyNote(
+        'All folders are off',
+        'Turn one on in Settings to see its titles again.',
+        action: PillButton(label: 'Open Settings', primary: true, autofocus: true, onPressed: widget.onOpenSettings),
+      );
+    }
     return EmptyNote(
       library.offline.isEmpty ? 'No videos found' : 'Can\'t reach your server',
       library.offline.isEmpty

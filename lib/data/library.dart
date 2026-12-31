@@ -34,6 +34,12 @@ class Library extends ChangeNotifier {
   List<MediaSource> sources = [];
   List<Title> titles = [];
   List<PhotoAlbum> albums = [];
+
+  /// What the folders that are turned off hold, set aside with its artwork and
+  /// details so that turning one on again costs nothing.
+  List<Title> _hidden = [];
+  List<PhotoAlbum> _hiddenAlbums = [];
+  List<MediaSource> get enabledSources => [for (final s in sources) if (s.enabled) s];
   Map<String, WatchState> watched = {};
   Set<String> myList = {};
 
@@ -95,8 +101,11 @@ class Library extends ChangeNotifier {
     if (l != null) {
       titles = [for (final x in l['titles'] as List) Title.fromJson(x as Map<String, dynamic>)];
       albums = [for (final x in l['albums'] as List) PhotoAlbum.fromJson(x as Map<String, dynamic>)];
+      _hidden = [for (final x in l['hidden'] as List? ?? const []) Title.fromJson(x as Map<String, dynamic>)];
+      _hiddenAlbums = [for (final x in l['hiddenAlbums'] as List? ?? const []) PhotoAlbum.fromJson(x as Map<String, dynamic>)];
+      _arrange();
       if ((l['matcher'] as int? ?? 1) < matcherVersion) {
-        for (final t in titles) {
+        for (final t in [...titles, ..._hidden]) {
           if (t.tmdbId == null || t.items.any((i) => i.isEpisode && i.still == null)) t.looked = false;
         }
       }
@@ -145,6 +154,8 @@ class Library extends ChangeNotifier {
   Future<void> saveLibrary() => _write(_libraryFile, {
     'titles': [for (final t in titles) t.toJson()],
     'albums': [for (final a in albums) a.toJson()],
+    'hidden': [for (final t in _hidden) t.toJson()],
+    'hiddenAlbums': [for (final a in _hiddenAlbums) a.toJson()],
     'matcher': matcherVersion,
   });
 
@@ -158,6 +169,7 @@ class Library extends ChangeNotifier {
     final same = sources.where((x) => p.equals(x.path.toLowerCase(), s.path.toLowerCase())).firstOrNull;
     if (same != null) s = MediaSource(same.path, s.kind);
     sources = [...sources.where((x) => x != same), s];
+    _arrange();
     notifyListeners();
     await _saveState();
     await refresh();
@@ -168,17 +180,61 @@ class Library extends ChangeNotifier {
     final server = SmbLogin.serverOf(s.path);
     if (server != null && !sources.any((x) => SmbLogin.serverOf(x.path) == server)) SmbLogin.forget(server);
     bool gone(String f) => p.isWithin(s.path, f);
-    for (final t in titles) {
+    for (final t in [...titles, ..._hidden]) {
       t.items.removeWhere((i) => gone(i.path));
     }
     titles = titles.where((t) => t.items.isNotEmpty).toList();
+    _hidden = _hidden.where((t) => t.items.isNotEmpty).toList();
     albums = albums.where((a) => !gone(a.path) && !p.equals(a.path, s.path)).toList();
+    _hiddenAlbums = _hiddenAlbums.where((a) => !gone(a.path) && !p.equals(a.path, s.path)).toList();
+    _arrange();
     offline = offline.where((o) => o != s.path).toList();
     notifyListeners();
     await _saveState();
     await saveLibrary();
     // A scan in progress still has the old list.
     if (catalogue.running) await refresh();
+  }
+
+  /// Turns a folder on or off without forgetting anything about it.
+  Future<void> setSourceEnabled(MediaSource s, bool on) async {
+    sources = [for (final x in sources) x == s ? MediaSource(x.path, x.kind, enabled: on) : x];
+    _arrange();
+    offline = offline.where((o) => enabledSources.any((x) => x.path == o)).toList();
+    notifyListeners();
+    await _saveState();
+    await saveLibrary();
+    // Turned on: look for what is new. A scan in progress still has the old list.
+    if (on || catalogue.running) await refresh();
+  }
+
+  /// Sorts everything into what is shown and what is set aside. One title can
+  /// have files in both: the same film from a share and from a web folder.
+  void _arrange() {
+    bool covers(MediaSource s, String f) => p.isWithin(s.path, f) || p.equals(s.path, f);
+    bool aside(String f) =>
+        !sources.any((s) => s.enabled && covers(s, f)) && sources.any((s) => !s.enabled && covers(s, f));
+
+    final shown = <String, Title>{for (final t in titles) t.id: t};
+    final other = <String, Title>{for (final t in _hidden) t.id: t};
+    final nowShown = <Title>[], nowHidden = <Title>[];
+    for (final id in {...shown.keys, ...other.keys}) {
+      final a = shown[id], b = other[id];
+      final base = a ?? b!;
+      if (a != null && b != null && !a.looked && b.looked) a.copyDetailsFrom(b);
+      final items = {for (final t in [?a, ?b]) for (final i in t.items) i.path: i}.values.toList()
+        ..sort((x, y) => ((x.season ?? 0) * 1000 + (x.episode ?? 0)).compareTo((y.season ?? 0) * 1000 + (y.episode ?? 0)));
+      final on = [for (final i in items) if (!aside(i.path)) i];
+      final off = [for (final i in items) if (aside(i.path)) i];
+      if (on.isNotEmpty) nowShown.add(base..items = on);
+      if (off.isNotEmpty) nowHidden.add((on.isEmpty ? base : Title.fromJson(base.toJson()))..items = off);
+    }
+    titles = nowShown;
+    _hidden = nowHidden;
+
+    final all = {for (final a in [..._hiddenAlbums, ...albums]) a.path: a}.values;
+    albums = [for (final a in all) if (!aside(a.path)) a];
+    _hiddenAlbums = [for (final a in all) if (aside(a.path)) a];
   }
 
   Future<void> setTmdbKey(String key) async {
@@ -331,11 +387,12 @@ class Library extends ChangeNotifier {
   VoidCallback? onArtReplaced;
 
   void merge(ScanResult r) {
-    offline = [for (final s in sources) if (r.failedDirs.any((d) => p.equals(d, s.path))) s.path];
+    offline = [for (final s in enabledSources) if (r.failedDirs.any((d) => p.equals(d, s.path))) s.path];
     bool unreachable(String f) => r.failedDirs.any((d) => p.isWithin(d, f) || p.equals(d, f));
-    bool wanted(String f) => sources.any((s) => p.isWithin(s.path, f) || p.equals(s.path, f));
+    bool wanted(String f) => enabledSources.any((s) => p.isWithin(s.path, f) || p.equals(s.path, f));
 
-    final old = {for (final t in titles) t.id: t};
+    // Details of a film already known from a folder that is off serve too.
+    final old = {for (final t in _hidden) t.id: t, for (final t in titles) t.id: t};
     final fresh = {for (final t in r.titles) t.id: t};
     // A sleeping server must not empty the library.
     for (final t in titles) {
@@ -361,6 +418,8 @@ class Library extends ChangeNotifier {
       ...r.albums,
       ...albums.where((a) => !have.contains(a.path) && unreachable(a.path) && wanted(a.path)),
     ];
+    // A folder may have been turned off while this scan ran.
+    _arrange();
     notifyListeners();
   }
 

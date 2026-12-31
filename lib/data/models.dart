@@ -1,13 +1,16 @@
 enum SourceKind { movies, series, photos }
 
 class MediaSource {
-  const MediaSource(this.path, this.kind);
+  const MediaSource(this.path, this.kind, {this.enabled = true});
   final String path;
   final SourceKind kind;
 
-  Map<String, dynamic> toJson() => {'path': path, 'kind': kind.name};
+  /// Off: kept in the list, but not read and its titles not shown.
+  final bool enabled;
+
+  Map<String, dynamic> toJson() => {'path': path, 'kind': kind.name, if (!enabled) 'off': true};
   factory MediaSource.fromJson(Map<String, dynamic> j) =>
-      MediaSource(j['path'] as String, SourceKind.values.byName(j['kind'] as String));
+      MediaSource(j['path'] as String, SourceKind.values.byName(j['kind'] as String), enabled: j['off'] != true);
 }
 
 class SubtitleFile {

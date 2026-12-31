@@ -254,6 +254,7 @@ class _SettingsPageState extends State<SettingsPage> {
         );
 
   String _about(MediaSource s) {
+    if (!s.enabled) return 'Off. Its titles are hidden.';
     if (library.offline.contains(s.path)) return 'Unreachable';
     final c = library.catalogue;
     // Nothing is counted until every folder has been read.
@@ -282,6 +283,12 @@ class _SettingsPageState extends State<SettingsPage> {
                 ],
               ),
             ),
+            Choice(
+              label: s.enabled ? 'On' : 'Off',
+              selected: s.enabled,
+              onPressed: () => library.setSourceEnabled(s, !s.enabled),
+            ),
+            const SizedBox(width: 8),
             RoundButton(
               icon: Icons.close,
               label: 'Remove from Kodix (files stay on the server)',
