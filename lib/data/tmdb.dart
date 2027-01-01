@@ -94,6 +94,10 @@ class Tmdb {
   }
 
   /// Asks only for what a movie belongs to, for one catalogued before that was kept.
+  /// Trailers, teasers and the like, as TMDB lists them.
+  Future<List<dynamic>> videos(int id, {required bool series}) async =>
+      (await _get('/${series ? 'tv' : 'movie'}/$id/videos'))['results'] as List? ?? const [];
+
   Future<List<String>> collections(int id) async => _collections(await _get('/movie/$id', {'append_to_response': 'keywords'}));
 
   /// Finds "One Piece - 300" in a show that TMDB splits into seasons.

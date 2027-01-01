@@ -1,5 +1,6 @@
 package app.kodix.kodix
 
+import android.net.Uri
 import android.content.Intent
 import android.os.Build
 import android.os.StatFs
@@ -41,6 +42,14 @@ class MainActivity : FlutterActivity() {
         val screen = ScreenRate(this)
         MethodChannel(messenger, "kodix/device").setMethodCallHandler { call, result ->
             when (call.method) {
+                "openWeb" -> result.success(
+                    try {
+                        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(call.arguments as String)))
+                        true
+                    } catch (e: Exception) {
+                        false
+                    },
+                )
                 "storages" -> result.success(storages(applicationContext))
                 "freeBytes" -> result.success(StatFs(call.arguments as String).availableBytes)
                 "keepDownloading" -> {

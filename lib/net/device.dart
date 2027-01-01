@@ -101,3 +101,16 @@ Future<List<Storage>> Function() storages = () async {
     return const [];
   }
 };
+
+/// Opens a web address in the app made for it: YouTube on a phone or TV, the
+/// browser on Windows. False when nothing would take it.
+Future<bool> openWeb(String url) async {
+  try {
+    if (Platform.isAndroid) return await _device.invokeMethod<bool>('openWeb', url) ?? false;
+    if (!Platform.isWindows) return false;
+    await Process.start('rundll32', ['url.dll,FileProtocolHandler', url], mode: ProcessStartMode.detached);
+    return true;
+  } on Exception {
+    return false;
+  }
+}

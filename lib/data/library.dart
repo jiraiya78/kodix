@@ -67,6 +67,9 @@ class Library extends ChangeNotifier {
   /// Looks for a new version when the app starts.
   bool autoUpdate = true;
 
+  /// Whether a film's page starts a preview by itself.
+  bool autoPreview = true;
+
   late final catalogue = Catalogue(this);
   late final downloads = Downloads(this);
 
@@ -97,6 +100,7 @@ class Library extends ChangeNotifier {
       picture = PictureQuality.values.asNameMap()[s['picture']] ?? picture;
       matchScreen = s['matchScreen'] as bool? ?? matchScreen;
       autoUpdate = s['autoUpdate'] as bool? ?? autoUpdate;
+      autoPreview = s['autoPreview'] as bool? ?? autoPreview;
       sound = SoundBoost.values.asNameMap()[s['sound']] ?? sound;
       lightSound = s['lightSound'] as bool?;
       subtitleLanguage = s['subtitleLanguage'] as String? ?? subtitleLanguage;
@@ -154,6 +158,7 @@ class Library extends ChangeNotifier {
     'compatible': compatible.toList(),
     if (tmdbKey.isNotEmpty) 'tmdbKey': tmdbKey,
     'autoUpdate': autoUpdate,
+    'autoPreview': autoPreview,
     'subtitleLanguage': subtitleLanguage,
     'subtitleScale': subtitleScale,
     if (downloadPlace != null) 'downloadPlace': downloadPlace,
@@ -287,6 +292,12 @@ class Library extends ChangeNotifier {
   void setSubtitleScale(double v) {
     subtitleScale = v;
     _saveState();
+  }
+
+  void setAutoPreview(bool v) {
+    autoPreview = v;
+    _saveState();
+    notifyListeners();
   }
 
   void setAutoUpdate(bool v) {

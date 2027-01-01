@@ -8,6 +8,7 @@ import 'package:window_manager/legacy.dart';
 
 import 'app.dart';
 import 'data/library.dart';
+import 'data/preview.dart';
 import 'data/thumbnails.dart';
 import 'data/updater.dart';
 import 'data/version.dart';
@@ -38,6 +39,7 @@ Future<void> main() async {
     ..clear()
     ..clearLiveImages();
   await library.load();
+  previews = Previews();
   thumbnails = Thumbnails(
     Directory(p.join(root.path, 'art')),
     open: (path) => streams.peekUrl(library.downloads.sourceOf(path)),
