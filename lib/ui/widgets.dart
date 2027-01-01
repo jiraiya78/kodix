@@ -306,18 +306,17 @@ class VideoArt extends StatefulWidget {
 }
 
 class _VideoArtState extends State<VideoArt> {
-  Future<File?>? _frame;
-  String? _of;
-
   @override
   Widget build(BuildContext context) {
-    if (widget.name != null || thumbnails == null) {
-      return Art(widget.name, width: widget.width, alignment: widget.alignment, fallback: widget.fallback);
+    final name = widget.name;
+    // A name whose picture is gone counts as no artwork.
+    if (thumbnails == null || name != null && library.art(name).existsSync()) {
+      return Art(name, width: widget.width, alignment: widget.alignment, fallback: widget.fallback);
     }
-    if (_of != widget.path) _frame = thumbnails!.of(_of = widget.path);
     return FutureBuilder<File?>(
       key: ValueKey(widget.path),
-      future: _frame,
+      // Asked again on every build: one that failed is retried by the next file check.
+      future: thumbnails!.of(widget.path),
       builder: (context, made) => made.data == null
           ? widget.fallback ?? const SizedBox.shrink()
           : FileArt(made.data!, width: widget.width, alignment: widget.alignment, fallback: widget.fallback),

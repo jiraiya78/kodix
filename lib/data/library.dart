@@ -51,6 +51,10 @@ class Library extends ChangeNotifier {
 
   /// Chosen while a film played, and kept for every film after it.
   double subtitleScale = 1;
+
+  /// Kodix's folder on the SD card or USB drive that new downloads go to; null is
+  /// the device's own storage. [downloadPlaceName] is what that drive is called.
+  String? downloadPlace, downloadPlaceName;
   SoundBoost sound = SoundBoost.louder;
 
   /// The light loudness filter: null until the device turned out too slow or somebody chose.
@@ -97,6 +101,8 @@ class Library extends ChangeNotifier {
       lightSound = s['lightSound'] as bool?;
       subtitleLanguage = s['subtitleLanguage'] as String? ?? subtitleLanguage;
       subtitleScale = (s['subtitleScale'] as num?)?.toDouble() ?? subtitleScale;
+      downloadPlace = s['downloadPlace'] as String?;
+      downloadPlaceName = s['downloadPlaceName'] as String?;
     }
     keyStatus = tmdbKey.isEmpty ? KeyStatus.none : KeyStatus.unchecked;
     // Kept, so that it survives an update to a version without a key of its own.
@@ -150,6 +156,8 @@ class Library extends ChangeNotifier {
     'autoUpdate': autoUpdate,
     'subtitleLanguage': subtitleLanguage,
     'subtitleScale': subtitleScale,
+    if (downloadPlace != null) 'downloadPlace': downloadPlace,
+    if (downloadPlaceName != null) 'downloadPlaceName': downloadPlaceName,
     'sound': sound.name,
     'lightSound': lightSound,
     'picture': picture.name,
@@ -267,6 +275,13 @@ class Library extends ChangeNotifier {
     subtitleLanguage = v;
     notifyListeners();
     _saveState();
+  }
+
+  void setDownloadPlace(String? path, String? name) {
+    downloadPlace = path;
+    downloadPlaceName = name;
+    _saveState();
+    notifyListeners();
   }
 
   void setSubtitleScale(double v) {

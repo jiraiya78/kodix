@@ -10,6 +10,7 @@ One app for Windows and for Android phones, tablets and TV boxes.
 - Opens web folders over WebDAV (`https://…`) with a user name and password, for watching away from home from your own server; read only
 - Turns any folder off and on again, for when the same films are reachable two ways
 - Takes a picture from the video itself when a title has no artwork
+- Saves downloads to internal storage, an SD card or a USB drive on Android
 - Plays nearly everything, including RealVideo, using [mpv](https://mpv.io)
 - Brings all films to the same loudness
 - Downloads films and episodes to watch away from home, after showing the space they need

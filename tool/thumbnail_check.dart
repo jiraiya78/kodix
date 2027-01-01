@@ -15,7 +15,7 @@ import 'package:media_kit/media_kit.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   MediaKit.ensureInitialized();
-  final from = Platform.environment['KODIX_CHECK']!;
+  final from = Platform.environment['KODIX_CHECK'] ?? '';
   final user = Platform.environment['KODIX_USER'];
   if (user != null) await SmbLogin.save(from, user, Platform.environment['KODIX_PASSWORD']!);
   Stream<String> under(String folder) async* {
@@ -28,9 +28,12 @@ Future<void> main() async {
 
   final out = Directory(Platform.environment['KODIX_OUT']!)..createSync(recursive: true);
   final streams = await StreamServer.start();
+  Thumbnails.filter = Platform.environment['KODIX_FILTER'] ?? Thumbnails.filter;
   final made = Thumbnails(out, open: streams.peekUrl, done: streams.release);
   final log = File('${out.path}/log.txt')..writeAsStringSync('');
-  await for (final path in under(from)) {
+  // KODIX_FILES: only these, separated by |.
+  final only = Platform.environment['KODIX_FILES'];
+  await for (final path in only == null ? under(from) : Stream.fromIterable(only.split('|'))) {
     if (!RegExp(r'\.(mkv|mp4|avi|wmv|rmvb|mpg|ts|m4v)$', caseSensitive: false).hasMatch(path)) continue;
     final clock = Stopwatch()..start();
     final got = await made.of(path);

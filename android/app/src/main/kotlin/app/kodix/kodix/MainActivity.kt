@@ -41,6 +41,7 @@ class MainActivity : FlutterActivity() {
         val screen = ScreenRate(this)
         MethodChannel(messenger, "kodix/device").setMethodCallHandler { call, result ->
             when (call.method) {
+                "storages" -> result.success(storages(applicationContext))
                 "freeBytes" -> result.success(StatFs(call.arguments as String).availableBytes)
                 "keepDownloading" -> {
                     try {

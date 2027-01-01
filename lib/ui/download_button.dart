@@ -67,8 +67,13 @@ class _AskState extends State<_Ask> {
     builder: (context, s) {
       final room = s.data;
       final after = room == null ? 0 : room.free - room.size;
-      final fits = room != null && after >= spareBytes;
-      final device = Platform.isAndroid ? 'this device' : 'this computer';
+      final fits = room != null && !room.away && !room.tooBig && after >= spareBytes;
+      final elsewhere = library.downloadPlace == null ? null : library.downloadPlaceName ?? 'the chosen drive';
+      final device = elsewhere ?? (Platform.isAndroid ? 'this device' : 'this computer');
+      Widget warn(String text) => Padding(
+        padding: const EdgeInsets.only(top: 14),
+        child: Text(text, style: Type.body.copyWith(color: warning)),
+      );
       return ChoiceDialog(
         title: 'Download ${widget.title.name}${widget.item.isEpisode ? '  ${widget.item.code}' : ''}',
         body: [
@@ -76,17 +81,22 @@ class _AskState extends State<_Ask> {
             const Text('The server can\'t be reached, so it can\'t be downloaded now.', style: Type.body)
           else if (room == null)
             const Text('Checking the space…', style: Type.body)
+          else if (room.away)
+            warn('$device is not connected. Plug it in, or choose another place under Settings, Downloads.')
           else ...[
+            if (elsewhere != null) _line('Save to', elsewhere),
             _line('Size of the file', sizeText(room.size)),
             _line('Free on $device', sizeText(room.free)),
             _line('Left after download', after < 0 ? 'Not enough' : sizeText(after)),
-            if (!fits) ...[
-              const SizedBox(height: 14),
-              Text(
-                'There is not enough space. Kodix leaves ${sizeText(spareBytes)} free.',
-                style: Type.body.copyWith(color: warning),
-              ),
-            ],
+            if (room.tooBig)
+              warn(
+                '$device is formatted as FAT32, which can\'t hold files over 4 GB. '
+                'Choose another place under Settings, Downloads, or format the drive as exFAT (this erases it).',
+              )
+            else if (!fits)
+              warn('There is not enough space. Kodix leaves ${sizeText(spareBytes)} free.'),
+            if (room.unsure)
+              warn('Kodix can\'t tell how $device is formatted. If it is FAT32, this file over 4 GB will fail.'),
           ],
         ],
         actions: [

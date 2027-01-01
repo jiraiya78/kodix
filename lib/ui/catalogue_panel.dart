@@ -16,6 +16,7 @@ String catalogueText({bool short = false}) {
     Stage.folders => short ? 'Checking folders' : 'Checking your folders',
     Stage.details => short ? 'Artwork$count' : 'Getting artwork and details,$count',
     Stage.sharing => short ? 'Saving$count' : 'Saving to your server,$count',
+    Stage.pictures => short ? 'Pictures$count' : 'Taking pictures from videos,$count',
     Stage.idle when library.offline.isNotEmpty => 'Server unreachable',
     Stage.idle => '',
   };
@@ -50,7 +51,11 @@ class _CataloguePanelState extends State<CataloguePanel> {
 
     final (String head, String note) = switch (c.stage) {
       _ when c.running && c.stopped => ('Stopping', ''),
-      _ when c.paused => ('Paused', c.stage == Stage.folders ? '' : '${c.done} of ${c.total} titles done'),
+      _ when c.paused => (
+        'Paused',
+        c.stage == Stage.folders ? '' : '${c.done} of ${c.total} ${c.stage == Stage.pictures ? 'pictures' : 'titles'} done',
+      ),
+      Stage.pictures => ('Taking pictures from videos', '${c.done} of ${c.total} done'),
       Stage.folders => ('Checking your folders', '${c.files} files in ${c.folders} folders so far'),
       Stage.details => ('Getting artwork and details', '${c.done} of ${c.total} titles done'),
       Stage.sharing => ('Saving to your server', '${c.done} of ${c.total} titles done'),

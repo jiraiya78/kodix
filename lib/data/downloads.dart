@@ -18,7 +18,7 @@ enum DownloadState { waiting, loading, paused, failed, done }
 
 /// One film or episode kept on this device.
 class Download {
-  Download(this.title, this.folder, {this.state = DownloadState.waiting, this.size = 0, this.got = 0, this.added = 0});
+  Download(this.title, this.folder, {this.state = DownloadState.waiting, this.size = 0, this.got = 0, this.added = 0, this.base});
 
   /// The title as it was when asked for, with this one file. It stays usable
   /// when the server, or the folder in Settings, is gone.
@@ -26,7 +26,13 @@ class Download {
 
   /// Folder name below the downloads folder.
   final String folder;
+
+  /// The downloads folder on another drive; null when it is the device's own.
+  final String? base;
   DownloadState state;
+
+  /// On a drive that is not plugged in. The file is not lost.
+  bool get away => base != null && !Directory(base!).parent.existsSync();
 
   /// Bytes of the video, and how many of them are here.
   int size, got;
@@ -46,12 +52,16 @@ class Download {
     'state': state == DownloadState.loading ? DownloadState.waiting.name : state.name,
     'size': size,
     'added': added,
+    if (base != null) 'base': base,
     if (problem != null) 'problem': problem,
   };
 }
 
-/// What a download would do to the space on this device.
-typedef Space = ({int size, int free});
+/// What a download would do to the space where it goes. [away]: the chosen drive
+/// is not there. [tooBig]: a FAT32 drive can't hold it; [unsure]: it might be one.
+typedef Space = ({int size, int free, bool away, bool tooBig, bool unsure});
+
+const _fat32Problem = 'The drive is FAT32, which can\'t hold files over 4 GB.';
 
 /// Space that downloads leave untouched; a full device misbehaves.
 const spareBytes = 500 << 20;
@@ -72,13 +82,21 @@ class Downloads extends ChangeNotifier {
 
   String get folder => p.join(library.root.path, 'downloads');
   File get _list => File(p.join(library.root.path, 'downloads.json'));
-  String _dir(Download d) => p.join(folder, d.folder);
+  String _dir(Download d) => p.join(d.base ?? folder, d.folder);
+
+  /// Where a new download goes.
+  String? get _newBase => library.downloadPlace == null ? null : p.join(library.downloadPlace!, 'downloads');
+  String get target => _newBase ?? folder;
+
+  /// The drive [base] is on, or null when it can't be told.
+  Future<Storage?> _driveOf(String base) async =>
+      (await storages()).where((s) => p.isWithin(s.path, base)).firstOrNull;
   String _file(Download d, String source) => p.join(_dir(d), source.split(RegExp(r'[/\\]')).last);
 
   /// The copy on this device, once it is complete.
   String? local(String source) {
     final d = _all[source];
-    return d == null || d.state != DownloadState.done ? null : _file(d, source);
+    return d == null || d.state != DownloadState.done || d.away ? null : _file(d, source);
   }
 
   /// What to play: the copy when there is one.
@@ -95,7 +113,7 @@ class Downloads extends ChangeNotifier {
   List<Title> titles() {
     final out = <String, Title>{};
     for (final d in all) {
-      if (d.state != DownloadState.done) continue;
+      if (d.state != DownloadState.done || d.away) continue;
       final known = library.titles.where((t) => t.id == d.title.id).firstOrNull;
       if (known != null) {
         out[d.title.id] = known;
@@ -123,9 +141,13 @@ class Downloads extends ChangeNotifier {
           state: DownloadState.values.byName(m['state'] as String),
           size: m['size'] as int,
           added: m['added'] as int,
+          base: m['base'] as String?,
         )..problem = m['problem'] as String?;
         final full = File(_file(d, d.source)), part = File('${full.path}.part');
-        if (await full.exists()) {
+        if (d.away) {
+          // Nothing can be checked; it is believed as it was.
+          if (d.state == DownloadState.done) d.got = d.size;
+        } else if (await full.exists()) {
           d
             ..state = DownloadState.done
             ..got = d.size;
@@ -164,10 +186,25 @@ class Downloads extends ChangeNotifier {
   Future<Space> room(VideoItem item) async {
     await SmbLogin.connectSaved([item.path]);
     final size = (await factsOf(item.path).timeout(const Duration(seconds: 45))).size;
-    await Directory(folder).create(recursive: true);
-    // What is queued already will need its share.
-    final promised = _all.values.fold<int>(0, (a, d) => d.state == DownloadState.done ? a : a + max(0, d.size - d.got));
-    return (size: size, free: max(0, await freeBytes(folder) - promised));
+    final base = _newBase;
+    if (base != null && !await Directory(library.downloadPlace!).exists()) {
+      return (size: size, free: 0, away: true, tooBig: false, unsure: false);
+    }
+    await Directory(target).create(recursive: true);
+    // What is queued already for the same drive will need its share.
+    final promised = _all.values.fold<int>(
+      0,
+      (a, d) => d.state == DownloadState.done || d.base != base ? a : a + max(0, d.size - d.got),
+    );
+    final drive = base == null ? null : await _driveOf(base);
+    final big = size > fat32Limit;
+    return (
+      size: size,
+      free: max(0, await freeBytes(target) - promised),
+      away: false,
+      tooBig: big && drive?.fat32 == true,
+      unsure: big && base != null && drive?.fat32 == null,
+    );
   }
 
   Future<void> add(Title title, VideoItem item, int size) async {
@@ -181,6 +218,7 @@ class Downloads extends ChangeNotifier {
       sha1.convert(utf8.encode(item.path)).toString().substring(0, 16),
       size: size,
       added: DateTime.now().millisecondsSinceEpoch,
+      base: _newBase,
     );
     notifyListeners();
     await _save();
@@ -263,6 +301,7 @@ class Downloads extends ChangeNotifier {
     RandomAccessFile? out;
     final client = _client = HttpClient()..findProxy = (_) => 'DIRECT';
     try {
+      if (d.away) throw const _Problem('The drive is not connected.');
       await Directory(_dir(d)).create(recursive: true);
       final full = File(_file(d, d.source)), part = File('${full.path}.part');
       await SmbLogin.connectSaved([d.source]);
@@ -270,7 +309,10 @@ class Downloads extends ChangeNotifier {
       d.got = await part.exists() ? await part.length() : 0;
       // The file on the server was replaced by a smaller one.
       if (d.got > d.size) d.got = 0;
-      if (await freeBytes(folder) < d.size - d.got + spareBytes) throw const _Problem('Not enough space on this device.');
+      if (d.base != null && d.size > fat32Limit && (await _driveOf(d.base!))?.fat32 == true) {
+        throw const _Problem(_fat32Problem);
+      }
+      if (await freeBytes(_dir(d)) < d.size - d.got + spareBytes) throw const _Problem('Not enough space on this device.');
       // Subtitles first: they are small, and a finished film then has them.
       for (final s in d.item.subtitles) {
         try {
@@ -312,6 +354,9 @@ class Downloads extends ChangeNotifier {
           ..state = DownloadState.failed
           ..problem = e is _Problem
               ? e.text
+              // "File too large": the drive turned out to be FAT32 after all.
+              : e is FileSystemException && e.osError?.errorCode == 27
+              ? _fat32Problem
               : e is FileSystemException && (e.osError?.errorCode == 28 || e.osError?.errorCode == 112)
               ? 'Not enough space on this device.'
               : 'The server could not be reached, or the connection was lost.';

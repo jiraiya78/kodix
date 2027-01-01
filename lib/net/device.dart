@@ -79,3 +79,25 @@ Future<void> _tellDevice(String method, [Object? argument]) async {
     // The download goes on while the app is in view.
   }
 }
+
+/// A place downloads can go. [path] is Kodix's own folder there, which needs no
+/// permission. [fat32] is null when the drive's format could not be told.
+typedef Storage = ({String path, String name, bool removable, bool? fat32});
+
+/// The largest file FAT32 can hold.
+const fat32Limit = 0xFFFFFFFF;
+
+/// Android: internal storage first, then SD cards and USB drives that are in.
+/// Elsewhere there is no choice. Tests put their own in.
+Future<List<Storage>> Function() storages = () async {
+  if (!Platform.isAndroid) return const [];
+  try {
+    final all = await _device.invokeListMethod<Map<Object?, Object?>>('storages') ?? const [];
+    return [
+      for (final s in all)
+        (path: s['path']! as String, name: s['name']! as String, removable: s['removable']! as bool, fat32: s['fat32'] as bool?),
+    ];
+  } on PlatformException {
+    return const [];
+  }
+};

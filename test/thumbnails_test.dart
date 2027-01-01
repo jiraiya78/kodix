@@ -47,4 +47,24 @@ void main() {
     expect(await made.of('film.mkv'), isNull);
     expect(tries, 1);
   });
+
+  test('checking the files tries every video without artwork, and again next time', () async {
+    final show = Directory('${temp.path}/media/Show')..createSync(recursive: true);
+    for (final n in [1, 2]) {
+      File('${show.path}/Show S01E0$n.mkv').writeAsBytesSync([0]);
+    }
+    final asked = <String>[];
+    thumbnails = Thumbnails(temp, open: (path) async {
+      asked.add(path);
+      throw const FileSystemException('no video engine in a test');
+    });
+    final library = app.library = Library(Directory('${temp.path}/lib')..createSync());
+    await library.addSource(MediaSource('${temp.path}${Platform.pathSeparator}media', SourceKind.movies));
+    await library.refresh();
+    expect(library.titles.single.isSeries, isTrue);
+    expect(asked.toSet(), hasLength(2));
+    final first = asked.length;
+    await library.refresh();
+    expect(asked.length, first + 2);
+  });
 }

@@ -100,7 +100,9 @@ class _Row extends StatelessWidget {
       context: context,
       builder: (context) => ChoiceDialog(
         title: 'Delete the download?',
-        body: [Text('${d.title.name} is removed from this device. It stays on the server.', style: Type.body)],
+        body: [Text(d.away
+            ? '${d.title.name} is taken off the list. Its file stays on the drive that is not connected.'
+            : '${d.title.name} is removed from this device. It stays on the server.', style: Type.body)],
         actions: [
           PillButton(label: 'Keep', primary: true, autofocus: true, onPressed: () => Navigator.pop(context)),
           PillButton(label: 'Delete', icon: Icons.delete_outline, onPressed: () => Navigator.pop(context, true)),
@@ -113,7 +115,7 @@ class _Row extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = library.titles.where((x) => x.id == d.title.id).firstOrNull ?? d.title;
-    final note = switch (d.state) {
+    final note = d.away ? 'Drive not connected' : switch (d.state) {
       DownloadState.done => sizeText(d.size),
       DownloadState.waiting => 'Waiting  ·  ${sizeText(d.size)}',
       DownloadState.loading => '${sizeText(d.got)} of ${sizeText(d.size)}',
@@ -128,7 +130,7 @@ class _Row extends StatelessWidget {
           Expanded(
             child: Pressable(
               label: '${d.title.name}, $note',
-              onPressed: () => d.state == DownloadState.done ? play(context, t, d.item) : openTitle(context, t),
+              onPressed: () => d.state == DownloadState.done && !d.away ? play(context, t, d.item) : openTitle(context, t),
               builder: (context, lit) => Container(
                 padding: const EdgeInsets.all(8),
                 decoration: BoxDecoration(
@@ -166,7 +168,9 @@ class _Row extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 8),
-          if (d.state == DownloadState.done)
+          if (d.away)
+            const SizedBox.shrink()
+          else if (d.state == DownloadState.done)
             RoundButton(icon: Icons.play_arrow_rounded, label: 'Play', onPressed: () => play(context, t, d.item))
           else if (d.state == DownloadState.loading || d.state == DownloadState.waiting)
             RoundButton(icon: Icons.pause, label: 'Pause', onPressed: () => library.downloads.pause(d))

@@ -12,9 +12,10 @@ import 'models.dart';
 import 'nfo.dart';
 import 'scanner.dart';
 import 'shared_store.dart';
+import 'thumbnails.dart';
 import 'tmdb.dart';
 
-enum Stage { idle, folders, details, sharing }
+enum Stage { idle, folders, details, sharing, pictures }
 
 class _Stopped implements Exception {}
 
@@ -143,6 +144,7 @@ class Catalogue {
         await _listFolders();
         await _collect();
         if (!_again) await _share();
+        if (!_again) await _pictures();
       } while (_again);
       if (failed.isEmpty) _retries = 0;
     } on _Stopped {
@@ -200,6 +202,41 @@ class Catalogue {
           }
         }(),
     ]);
+  }
+
+  // ---- Pictures from the videos ----
+
+  /// Takes a frame for everything that has no artwork: a title's poster and
+  /// background come from its first video, an episode's picture from its own.
+  Future<void> _pictures() async {
+    final maker = thumbnails;
+    if (maker == null) return;
+    maker.retry();
+    bool lacks(String? name) => name == null || !lib.art(name).existsSync();
+    final wanted = <String, String>{};
+    for (final t in lib.titles.toList()..sort((a, b) => b.added.compareTo(a.added))) {
+      if (t.items.isEmpty) continue;
+      final bare = lacks(t.poster);
+      for (final i in [
+        if (bare || lacks(t.backdrop)) t.items.first,
+        ...t.items.where((i) => (i.isEpisode || bare) && lacks(i.still)),
+      ]) {
+        final away = lib.offline.any((o) => p.isWithin(o, i.path)) && lib.downloads.local(i.path) == null;
+        if (!away && !maker.fileFor(i.path).existsSync()) wanted[i.path] = t.name;
+      }
+    }
+    if (wanted.isEmpty) return;
+    _begin(Stage.pictures, wanted.length);
+    for (final MapEntry(key: path, value: name) in wanted.entries) {
+      await _gate();
+      if (_again) return;
+      working.add(name);
+      lib.touchSoon();
+      await maker.of(path);
+      working.remove(name);
+      done++;
+      lib.touchSoon();
+    }
   }
 
   // ---- Folders ----

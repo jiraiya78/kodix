@@ -15,6 +15,7 @@ import '../net/files.dart';
 import '../net/smb_login.dart';
 import 'catalogue_panel.dart';
 import 'find_folders.dart';
+import 'storage_choice.dart';
 import 'theme.dart';
 import 'update_panel.dart';
 import 'widgets.dart';
@@ -142,6 +143,7 @@ class _SettingsPageState extends State<SettingsPage> {
                   const Text('Settings', style: Type.page),
                   const SizedBox(height: 28),
                   const UpdatePanel(),
+                  const StorageChoice(),
                   const SizedBox(height: 48),
                   ..._folders(),
                   const SizedBox(height: 48),
