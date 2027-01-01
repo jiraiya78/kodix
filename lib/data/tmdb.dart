@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 import 'dart:typed_data';
 
 import 'models.dart';
@@ -163,17 +164,23 @@ class Tmdb {
       for (final s in t.seasons) {
         final season = await _get('/tv/$id/season/$s');
         final eps = {for (final e in season['episodes'] as List? ?? const []) (e as Map)['episode_number'] as int: e};
-        for (final i in t.items.where((i) => i.season == s)) {
-          var e = eps[i.episode];
+        final here = t.items.where((i) => i.season == s).toList();
+        final numberOf = s == 0 ? null : seasonNumbers(here, eps.keys);
+        for (final i in here) {
+          // Two episodes in one file: TMDB has no single entry for it.
+          if (doubleEpisodeName.hasMatch(i.name ?? '')) continue;
+          final number = numberOf == null ? i.episode : numberOf(i.episode!);
+          if (number == null) continue;
+          var e = eps[number];
           if (e == null && s > 1) {
             // Some shows count straight through; TMDB may hold them as one season.
             first ??= {
               for (final x in (await _get('/tv/$id/season/1'))['episodes'] as List? ?? const [])
                 (x as Map)['episode_number'] as int: x,
             };
-            e = first[i.episode];
+            e = first[number];
           }
-          if (e == null && s == 1) e = await _running(id, d, i.episode!, known);
+          if (e == null && s == 1) e = await _running(id, d, number, known);
           if (e == null) continue;
           i
             ..name = (e['name'] as String?) ?? i.name
@@ -193,6 +200,24 @@ class Tmdb {
       stills: stills,
     );
   }
+}
+
+/// Fansubs often count a double episode in a season's numbers, where TMDB lists
+/// it among the specials: files 1-10, then 13-22, for a season of 20. Gives the
+/// TMDB number for a file's number, or null for one that is not in the season.
+int? Function(int)? seasonNumbers(List<VideoItem> items, Iterable<int> there) {
+  if (there.isEmpty) return null;
+  final single = {for (final i in items) if (!doubleEpisodeName.hasMatch(i.name ?? '')) i.episode!};
+  if (single.isEmpty) return null;
+  final last = there.reduce(max), extra = single.reduce(max) - last;
+  if (extra < 1) return null;
+  for (var from = 2; from <= last; from++) {
+    final hole = [for (var n = from; n < from + extra; n++) n];
+    if (single.contains(from - 1) && single.contains(from + extra) && !hole.any(single.contains)) {
+      return (n) => n < from ? n : (n < from + extra ? null : n - extra);
+    }
+  }
+  return null;
 }
 
 /// TMDB's keyword for the films of the Marvel Cinematic Universe, which are many collections.

@@ -193,12 +193,19 @@ void _videos(_Listing l, Map<String, _Listing> all, Map<String, Title> titles) {
   final folderSeason = seasonFromFolder(p.basename(l.dir));
   final seriesSource = l.source.kind == SourceKind.series;
 
-  final runs = episodeRuns([for (final v in videos) _stem(v)], folderSeason: folderSeason);
+  final saidSeason = seasonSaid(p.basename(l.dir));
+  final runs = episodeRuns([for (final v in videos) _stem(v)], folderSeason: folderSeason, saidSeason: saidSeason);
 
   for (final v in videos) {
     final stem = _stem(v);
     final ep =
-        parseEpisode(stem, loose: seriesSource || folderSeason != null, many: videos.length > 1, folderSeason: folderSeason) ??
+        parseEpisode(
+          stem,
+          loose: seriesSource || folderSeason != null,
+          many: videos.length > 1,
+          folderSeason: folderSeason,
+          saidSeason: saidSeason,
+        ) ??
         runs[stem];
     if (ep != null) {
       _episode(l, v, ep, videos, all, titles);

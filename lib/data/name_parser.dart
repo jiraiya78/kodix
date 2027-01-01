@@ -37,6 +37,21 @@ final _leadingNumber = RegExp(r'^\s*(\d{1,3})(?=[ ._-]|$)');
 final _seasonDir = RegExp(r'^(?:season|series|staffel|musim|s)[ ._-]*(\d{1,2})(?![\d])', caseSensitive: false);
 final _seasonTail = RegExp(r'[ ._(-]+(?:s\d{1,2}(?:[ ._-]*e\d{1,3})?|season[ ._-]*\d{1,2})(?![\w]).*$', caseSensitive: false);
 
+/// "Night Garden S2", "Show Season 2": the season said at the end of a show's name.
+/// Not "S1-S3", which says how much is there.
+final _seasonSaid = RegExp(r'(?<![a-z0-9])(?<!s\d{1,2}[ ._]?[-+&][ ._]?)(?:s|season[ ._-]*)(\d{1,2})\s*$', caseSensitive: false);
+
+/// "Show - (11+12)": two episodes in one file.
+final _double = RegExp(r'^(.*\S)\s+-\s+\((\d{1,3})\+(\d{1,3})\)');
+
+/// What such a file is called, and how it is told apart from single episodes.
+final doubleEpisodeName = RegExp(r'^Episodes \d+\+\d+$');
+
+int? seasonSaid(String name) {
+  final m = _seasonSaid.firstMatch(name.replaceAll(RegExp(r'\[[^\]]*\]|\([^)]*\)|\{[^}]*\}'), ' ').replaceAll('_', ' ').trim());
+  return m == null ? null : int.parse(m.group(1)!);
+}
+
 String _spaces(String s) {
   final hasSpaces = s.trim().contains(' ');
   var out = s.replaceAll('_', ' ');
@@ -89,7 +104,11 @@ int? seasonFromFolder(String name) {
 
 /// [many] means the folder holds several videos, so a running number is an episode.
 /// [loose] also accepts "Episode 5" and "05 - Name", used inside series folders.
-ParsedEpisode? parseEpisode(String raw, {bool loose = false, bool many = false, int? folderSeason}) {
+///
+/// [folderSeason] comes from a "Season 2" folder, [saidSeason] from a folder
+/// called "Show S2".
+ParsedEpisode? parseEpisode(String raw, {bool loose = false, bool many = false, int? folderSeason, int? saidSeason}) {
+  int season(String before) => folderSeason ?? seasonSaid(before) ?? saidSeason ?? 1;
   final stem = _episodeStem(raw);
   final m = _sxe.firstMatch(stem) ?? _nxn.firstMatch(stem);
   if (m != null) {
@@ -101,16 +120,25 @@ ParsedEpisode? parseEpisode(String raw, {bool loose = false, bool many = false, 
     );
   }
   if (many || loose) {
+    final two = _double.firstMatch(stem);
+    if (two != null) {
+      return ParsedEpisode(
+        _episodeShow(two.group(1)!),
+        season(two.group(1)!),
+        int.parse(two.group(2)!),
+        'Episodes ${int.parse(two.group(2)!)}+${int.parse(two.group(3)!)}',
+      );
+    }
     final d = _dashNumber.firstMatch(stem);
     final n = d == null ? 0 : int.parse(d.group(2)!);
     if (d != null && !(n >= 1950 && n <= 2039)) {
-      return ParsedEpisode(_episodeShow(d.group(1)!), folderSeason ?? 1, n, _episodeName(stem.substring(d.end)));
+      return ParsedEpisode(_episodeShow(d.group(1)!), season(d.group(1)!), n, _episodeName(stem.substring(d.end)));
     }
     final w = RegExp(r'\bepisode[ ._-]*(\d{1,4})(?:v\d)?(?!\d)', caseSensitive: false).firstMatch(stem);
     if (w != null) {
       return ParsedEpisode(
         _episodeShow(stem.substring(0, w.start)),
-        folderSeason ?? 1,
+        season(stem.substring(0, w.start)),
         int.parse(w.group(1)!),
         _episodeName(stem.substring(w.end)),
       );
@@ -121,7 +149,7 @@ ParsedEpisode? parseEpisode(String raw, {bool loose = false, bool many = false, 
   if (e == null) return null;
   return ParsedEpisode(
     _episodeShow(stem.substring(0, e.start)),
-    folderSeason ?? 1,
+    season(stem.substring(0, e.start)),
     int.parse(e.group(1)!),
     _episodeName(stem.substring(e.end)),
   );
@@ -148,7 +176,7 @@ final _notEpisodes = RegExp(
 /// because the folder also has 011, 012 and 013. Keys are the names in [stems].
 ///
 /// Four numbers of one show are needed, so film sequels stay films.
-Map<String, ParsedEpisode> episodeRuns(List<String> stems, {int? folderSeason}) {
+Map<String, ParsedEpisode> episodeRuns(List<String> stems, {int? folderSeason, int? saidSeason}) {
   final found = <String, ({String key, String show, int number, String rest})>{};
   final numbers = <String, Set<int>>{};
   for (final raw in stems) {
@@ -173,7 +201,7 @@ Map<String, ParsedEpisode> episodeRuns(List<String> stems, {int? folderSeason}) 
       if (numbers[f.key]!.length >= 4 ||
           // One odd name among many fills a gap in the count: same show, other release group.
           (longest.length >= 10 && !longest.contains(f.number) && f.number <= longest.reduce((a, b) => a > b ? a : b)))
-        raw: ParsedEpisode(f.show.isEmpty ? '' : _episodeShow(f.show.replaceAll('-', ' ')), folderSeason ?? 1, f.number, _runName(f.rest)),
+        raw: ParsedEpisode(f.show.isEmpty ? '' : _episodeShow(f.show.replaceAll('-', ' ')), folderSeason ?? seasonSaid(f.show) ?? saidSeason ?? 1, f.number, _runName(f.rest)),
   };
 }
 
@@ -183,7 +211,11 @@ String? _runName(String rest) {
   return n == null || !n.contains(' ') || RegExp(r'\d{3}|\.(com|org|net)|\blq\b|anime|\bdl\b', caseSensitive: false).hasMatch(n) ? null : n;
 }
 
-String _episodeShow(String s) => _tidy(s).isEmpty ? '' : parseTitle(s).title;
+String _episodeShow(String s) {
+  if (_tidy(s).isEmpty) return '';
+  final bare = s.trim().replaceFirst(_seasonSaid, '');
+  return parseTitle(_tidy(bare).isEmpty ? s : bare).title;
+}
 
 String? _episodeName(String s) {
   var t = _spaces(s);

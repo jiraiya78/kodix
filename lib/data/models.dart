@@ -172,12 +172,18 @@ class Title {
         continue;
       }
       i
+        ..added = p.added
+        ..size = p.size;
+      // Read differently than before: what was found for the old number is wrong.
+      if (p.season != i.season || p.episode != i.episode) {
+        looked = false;
+        continue;
+      }
+      i
         ..name = p.name ?? i.name
         ..overview = p.overview
         ..still = p.still
-        ..runtime = p.runtime
-        ..added = p.added
-        ..size = p.size;
+        ..runtime = p.runtime;
     }
   }
 

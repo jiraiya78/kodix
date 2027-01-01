@@ -106,7 +106,7 @@ class Library extends ChangeNotifier {
     }
     keyStatus = tmdbKey.isEmpty ? KeyStatus.none : KeyStatus.unchecked;
     // Kept, so that it survives an update to a version without a key of its own.
-    if (builtInKey.isNotEmpty && s?['tmdbKey'] == null) unawaited(_saveState());
+    if (builtInKey.isNotEmpty && (s?['tmdbKey'] as String? ?? '').isEmpty) unawaited(_saveState());
     final l = await _read(_libraryFile);
     if (l != null) {
       titles = [for (final x in l['titles'] as List) Title.fromJson(x as Map<String, dynamic>)];
