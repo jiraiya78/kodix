@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart' hide Title;
 
 import '../app.dart';
+import '../data/thumbnails.dart';
 import '../data/models.dart';
 import 'theme.dart';
 
@@ -284,6 +285,46 @@ class Art extends StatelessWidget {
   }
 }
 
+/// [name] from the artwork cache, or else a frame of the video at [path].
+class VideoArt extends StatefulWidget {
+  const VideoArt(
+    this.name, {
+    super.key,
+    required this.path,
+    required this.width,
+    this.alignment = Alignment.center,
+    this.fallback,
+  });
+  final String? name;
+  final String path;
+  final double width;
+  final Alignment alignment;
+  final Widget? fallback;
+
+  @override
+  State<VideoArt> createState() => _VideoArtState();
+}
+
+class _VideoArtState extends State<VideoArt> {
+  Future<File?>? _frame;
+  String? _of;
+
+  @override
+  Widget build(BuildContext context) {
+    if (widget.name != null || thumbnails == null) {
+      return Art(widget.name, width: widget.width, alignment: widget.alignment, fallback: widget.fallback);
+    }
+    if (_of != widget.path) _frame = thumbnails!.of(_of = widget.path);
+    return FutureBuilder<File?>(
+      key: ValueKey(widget.path),
+      future: _frame,
+      builder: (context, made) => made.data == null
+          ? widget.fallback ?? const SizedBox.shrink()
+          : FileArt(made.data!, width: widget.width, alignment: widget.alignment, fallback: widget.fallback),
+    );
+  }
+}
+
 class FileArt extends StatelessWidget {
   const FileArt(
     this.file, {
@@ -456,11 +497,11 @@ class Backdrop extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final width = MediaQuery.sizeOf(context).width;
-    if (title.backdrop == null) return const SizedBox.expand();
+    if (title.backdrop == null && (thumbnails == null || title.items.isEmpty)) return const SizedBox.expand();
     return Stack(
       fit: StackFit.expand,
       children: [
-        Art(title.backdrop, width: width, alignment: Alignment.topCenter),
+        VideoArt(title.backdrop, path: title.items.first.path, width: width, alignment: Alignment.topCenter),
         FutureBuilder(
           future: library.sharpBackdrop(title),
           builder: (_, s) =>

@@ -135,6 +135,12 @@ void main() {
     await press(LogicalKeyboardKey.select);
     expect(_on(), anyOf('Play', 'Pause'), reason: 'one OK is enough when they were hidden');
 
+    // Back takes the controls off the film first; the film goes on.
+    (tester.state(find.byType(PlayerPage)) as dynamic).startedForTest();
+    await press(LogicalKeyboardKey.escape);
+    expect((tester.state(find.byType(PlayerPage)) as dynamic).controlsShownForTest, isFalse);
+    expect(find.byType(PlayerPage), findsOneWidget);
+
     await tester.pumpWidget(const SizedBox());
     await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 500)));
     await tester.pump(const Duration(minutes: 2));

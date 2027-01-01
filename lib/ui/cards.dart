@@ -47,7 +47,12 @@ class PosterCard extends StatelessWidget {
                   ),
                 ],
               ),
-              child: Art(title.poster, width: width, fallback: TitlePlate(title, size: width < 130 ? 15 : 20)),
+              child: VideoArt(
+                title.poster,
+                path: title.items.first.path,
+                width: width,
+                fallback: TitlePlate(title, size: width < 130 ? 15 : 20),
+              ),
             ),
           ),
           const SizedBox(height: 12),
@@ -100,7 +105,13 @@ class ContinueCard extends StatelessWidget {
                 child: Stack(
                   fit: StackFit.expand,
                   children: [
-                    Art(item.still ?? title.backdrop, width: width, fallback: TitlePlate(title, size: 24)),
+                    // An episode's own frame says more than the show's backdrop.
+                    VideoArt(
+                      item.still ?? (item.isEpisode ? null : title.backdrop),
+                      path: item.path,
+                      width: width,
+                      fallback: Art(title.backdrop, width: width, fallback: TitlePlate(title, size: 24)),
+                    ),
                     const DecoratedBox(
                       decoration: BoxDecoration(
                         gradient: LinearGradient(

@@ -48,6 +48,9 @@ class Library extends ChangeNotifier {
   String tmdbKey;
   KeyStatus keyStatus = KeyStatus.none;
   String subtitleLanguage = 'English';
+
+  /// Chosen while a film played, and kept for every film after it.
+  double subtitleScale = 1;
   SoundBoost sound = SoundBoost.louder;
 
   /// The light loudness filter: null until the device turned out too slow or somebody chose.
@@ -93,6 +96,7 @@ class Library extends ChangeNotifier {
       sound = SoundBoost.values.asNameMap()[s['sound']] ?? sound;
       lightSound = s['lightSound'] as bool?;
       subtitleLanguage = s['subtitleLanguage'] as String? ?? subtitleLanguage;
+      subtitleScale = (s['subtitleScale'] as num?)?.toDouble() ?? subtitleScale;
     }
     keyStatus = tmdbKey.isEmpty ? KeyStatus.none : KeyStatus.unchecked;
     // Kept, so that it survives an update to a version without a key of its own.
@@ -145,6 +149,7 @@ class Library extends ChangeNotifier {
     if (tmdbKey.isNotEmpty) 'tmdbKey': tmdbKey,
     'autoUpdate': autoUpdate,
     'subtitleLanguage': subtitleLanguage,
+    'subtitleScale': subtitleScale,
     'sound': sound.name,
     'lightSound': lightSound,
     'picture': picture.name,
@@ -261,6 +266,11 @@ class Library extends ChangeNotifier {
   void setSubtitleLanguage(String v) {
     subtitleLanguage = v;
     notifyListeners();
+    _saveState();
+  }
+
+  void setSubtitleScale(double v) {
+    subtitleScale = v;
     _saveState();
   }
 

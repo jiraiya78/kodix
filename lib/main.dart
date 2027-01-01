@@ -8,6 +8,7 @@ import 'package:window_manager/legacy.dart';
 
 import 'app.dart';
 import 'data/library.dart';
+import 'data/thumbnails.dart';
 import 'data/updater.dart';
 import 'data/version.dart';
 import 'net/device.dart';
@@ -37,6 +38,10 @@ Future<void> main() async {
     ..clear()
     ..clearLiveImages();
   await library.load();
+  thumbnails = Thumbnails(
+    Directory(p.join(root.path, 'art')),
+    open: (path) => streams.peekUrl(library.downloads.sourceOf(path)),
+  );
   beforeExit = library.flush;
 
   if (Platform.isWindows) {

@@ -189,7 +189,12 @@ class _FileRow extends StatelessWidget {
             autofocus: first,
             tint: title.tint,
             onPressed: () => play(context, title, item),
-            picture: Art(title.poster, width: 48, fallback: const Icon(Icons.movie_outlined, color: muted, size: 24)),
+            picture: VideoArt(
+                title.poster,
+                path: title.items.first.path,
+                width: 48,
+                fallback: const Icon(Icons.movie_outlined, color: muted, size: 24),
+              ),
             name: name,
             icon: Icons.play_arrow_rounded,
             note: [

@@ -9,6 +9,7 @@ import 'package:media_kit_video/media_kit_video.dart';
 import 'package:path/path.dart' as p;
 
 import '../app.dart';
+import '../data/thumbnails.dart';
 import '../data/decoding.dart';
 import '../data/models.dart';
 import '../data/name_parser.dart';
@@ -90,7 +91,7 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
   Size _screen = Size.zero;
   bool _nextReady = false;
   double _subDelay = 0;
-  double _subScale = 1;
+  double _subScale = library.subtitleScale;
 
   /// Bumped on every open so late callbacks of the previous file are ignored.
   int _session = 0;
@@ -102,6 +103,7 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    thumbnails?.hold();
     _focus.addListener(_focusMoved);
     if (Platform.isAndroid) {
       SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
@@ -226,6 +228,7 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    thumbnails?.release();
     if (Platform.isAndroid) {
       SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
       SystemChrome.setPreferredOrientations([]);
@@ -273,6 +276,7 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
       debugPrint('Jumps: ${_wholePictures ? 'to whole pictures' : 'exact'}');
     }
     await native.setProperty('sub-delay', '0');
+    await native.setProperty('sub-scale', _subScale.toStringAsFixed(2));
     await native.setProperty('cache-pause-initial', 'no');
     // Our reader rides out WiFi drops for 45 s; the engine must not give up first.
     await native.setProperty('network-timeout', '60');
@@ -458,6 +462,13 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
   @visibleForTesting
   void hideControlsForTest() => _hideControls();
 
+  @visibleForTesting
+  bool get controlsShownForTest => _controls;
+
+  /// As if the film had shown its first picture.
+  @visibleForTesting
+  void startedForTest() => _started = true;
+
   void _hideControls() {
     _focus.requestFocus();
     setState(() => _controls = false);
@@ -608,11 +619,12 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
 
   void _escape() {
     if (_tracksOpen) return _toggleTracks();
+    // Back clears the screen first, and leaves only when nothing is over the film.
+    if (_controls && _started && _error == null) return _hideControls();
     if (fullscreen.value) {
       setFullscreen(false);
       return;
     }
-    if (Platform.isAndroid && !_onFilm && _started) return _hideControls();
     _leave();
   }
 
@@ -927,6 +939,7 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
                 _stepper('Size', '${(_subScale * 100).round()}%', (d) {
                   _subScale = (_subScale + d * .1).clamp(.5, 2);
                   (_player.platform! as NativePlayer).setProperty('sub-scale', _subScale.toStringAsFixed(2));
+                  library.setSubtitleScale(_subScale);
                 }),
               ],
               ] else ...[

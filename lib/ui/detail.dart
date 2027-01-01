@@ -255,10 +255,15 @@ class _EpisodeRow extends StatelessWidget {
                     child: Stack(
                       fit: StackFit.expand,
                       children: [
-                        Art(
-                          item.still ?? title.backdrop,
+                        VideoArt(
+                          item.still,
+                          path: item.path,
                           width: thumb,
-                          fallback: Center(child: Text('${item.episode}', style: Type.page.copyWith(color: muted))),
+                          fallback: Art(
+                            title.backdrop,
+                            width: thumb,
+                            fallback: Center(child: Text('${item.episode}', style: Type.page.copyWith(color: muted))),
+                          ),
                         ),
                         if (w?.resumable ?? false)
                           Positioned(left: 8, right: 8, bottom: 8, child: ProgressLine(w!.fraction, tint: title.tint)),

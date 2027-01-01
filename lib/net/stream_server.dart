@@ -32,6 +32,12 @@ class StreamServer {
   /// For taking a whole file, apart from anything that is playing.
   String copyUrl(String path) => _url('copy', path);
 
+  /// For a single frame: reads little, and nothing ahead.
+  Future<String> peekUrl(String path) async {
+    await SmbLogin.connectSaved([path]);
+    return _url('peek', path);
+  }
+
   String _url(String verb, String path) {
     final ext = path.contains('.') ? path.substring(path.lastIndexOf('.')).toLowerCase() : '';
     final safeExt = RegExp(r'^\.[a-z0-9]{1,5}$').hasMatch(ext) ? ext : '';
@@ -127,9 +133,11 @@ Future<void> _handle(HttpRequest req, String token, ParallelReader Function(Stri
       return await res.close();
     }
     final path = utf8.decode(base64Url.decode(seg[2].split('.').first));
-    if (seg[1] == 'copy') {
+    if (seg[1] == 'copy' || seg[1] == 'peek') {
       // A reader of its own: no disk buffer, which would take the space twice.
-      final own = ParallelReader(path, open: openReader, readAhead: 16, maxBlocks: 24);
+      final own = seg[1] == 'copy'
+          ? ParallelReader(path, open: openReader, readAhead: 16, maxBlocks: 24)
+          : ParallelReader(path, open: openReader, parallel: 2, readAhead: 1, maxBlocks: 8);
       try {
         return await _send(req, own);
       } finally {

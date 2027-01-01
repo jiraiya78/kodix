@@ -142,7 +142,7 @@ class _Row extends StatelessWidget {
                       height: width * 1.5,
                       clipBehavior: Clip.antiAlias,
                       decoration: BoxDecoration(color: surface, borderRadius: BorderRadius.circular(6)),
-                      child: Art(t.poster, width: width, fallback: TitlePlate(t, size: 12)),
+                      child: VideoArt(t.poster, path: t.items.first.path, width: width, fallback: TitlePlate(t, size: 12)),
                     ),
                     SizedBox(width: context.compact ? 12 : 20),
                     Expanded(
